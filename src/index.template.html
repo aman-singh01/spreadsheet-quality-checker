@@ -102,7 +102,8 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
 @keyframes sp{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){#status.busy::before{animation:none}button,.drop{transition:none}button:hover:not(:disabled){transform:none}}
 #fname:focus{outline:none}
-@media (max-width:560px){.wrap{padding:22px 14px 48px}.card{padding:15px 15px}.drop{padding:28px 12px}}
+@media (max-width:560px){.wrap{padding:22px 14px 48px}.card{padding:15px 15px}.drop{padding:28px 12px}.row button{flex:1 1 100%}.row .mute{flex:1 1 100%}.top{flex-direction:column}.lang{order:-1;align-self:flex-end;margin:0 0 6px}}
+@media (pointer:coarse){button,.lang button,details.paste summary,details.iss summary{min-height:44px}.opt{padding:6px 0}.opt input{width:22px;height:22px;vertical-align:-5px}details.paste summary{display:flex;align-items:center}}
 @media print{body{background:#fff}.drop,#rulesBox,.paste,.lang,#cleanCard,button{display:none!important}.card,details.iss{box-shadow:none}}
 </style>
 </head>
@@ -213,7 +214,7 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
       errs: {
         notXlsx: 'This does not look like an .xlsx workbook. It may be an old .xls, a password-protected file or damaged. In Excel, use File, Save As, "Excel Workbook (.xlsx)" or "CSV UTF-8".',
         damaged: 'This workbook file is damaged.', tooLarge: 'A part of this workbook is too large when unpacked.', compression: 'This workbook uses a compression method that is not supported.',
-        noSheet: 'Could not find the first sheet inside the workbook.', noSheets: 'The workbook has no sheets.', sheetLarge: 'The sheet is too large.',
+        timeout: 'The check took too long and was stopped. If you used a "matches" rule, simplify it; otherwise try a smaller file.', noSheet: 'Could not find the first sheet inside the workbook.', noSheets: 'The workbook has no sheets.', sheetLarge: 'The sheet is too large.',
       },
       rulesSum: 'Add your own rules (optional)', rulesLabel: 'Your rules, one per line',
       rulesIntro: 'Tell the checker what is allowed in your data, in plain words, one rule per line. Anything that breaks a rule is listed as a high-priority problem.',
@@ -266,7 +267,7 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
       errs: {
         notXlsx: 'यह .xlsx वर्कबुक जैसी नहीं लगती। हो सकता है यह पुरानी .xls हो, पासवर्ड वाली हो या खराब हो चुकी हो। Excel में File, Save As में "Excel Workbook (.xlsx)" या "CSV UTF-8" चुनें।',
         damaged: 'यह वर्कबुक फ़ाइल खराब है।', tooLarge: 'इस वर्कबुक का एक हिस्सा खोलने पर बहुत बड़ा हो जाता है।', compression: 'यह वर्कबुक ऐसी संपीड़न विधि इस्तेमाल करती है जो समर्थित नहीं है।',
-        noSheet: 'वर्कबुक में पहली शीट नहीं मिली।', noSheets: 'वर्कबुक में कोई शीट नहीं है।', sheetLarge: 'शीट बहुत बड़ी है।',
+        timeout: 'जाँच में बहुत समय लगा और उसे रोक दिया गया। अगर आपने "matches" नियम इस्तेमाल किया है तो उसे सरल करें; नहीं तो छोटी फ़ाइल आज़माएँ।', noSheet: 'वर्कबुक में पहली शीट नहीं मिली।', noSheets: 'वर्कबुक में कोई शीट नहीं है।', sheetLarge: 'शीट बहुत बड़ी है।',
       },
       rulesSum: 'अपने नियम जोड़ें (वैकल्पिक)', rulesLabel: 'आपके नियम, हर पंक्ति में एक',
       rulesIntro: 'सरल शब्दों में चेकर को बताएँ कि आपके डेटा में क्या मान्य है, हर पंक्ति में एक नियम। जो भी नियम तोड़ेगा वह ऊँची प्राथमिकता की समस्या के रूप में दिखेगा।',
@@ -309,7 +310,9 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
         (async () => { try { resolve(cmd === 'prepare' ? await prepare(a) : cmd === 'analyze' ? DQ.analyze(a.text, a.opts) : DQ.clean(a.text, a.opts)); } catch (err) { reject(err); } })();
         return;
       }
-      const done = () => { w.terminate(); URL.revokeObjectURL(url); };
+      let timer;
+      const done = () => { clearTimeout(timer); w.terminate(); URL.revokeObjectURL(url); };
+      timer = setTimeout(() => { done(); const er = new Error('The check took too long and was stopped.'); er.code = 'timeout'; reject(er); }, 120000);
       w.onmessage = (e) => { done(); if (e.data.err) { const er = new Error(e.data.err); er.code = e.data.code; reject(er); } else resolve(e.data.ok); };
       w.onerror = (e) => { done(); reject(new Error(e.message || 'The checker stopped unexpectedly.')); };
       w.postMessage({ cmd, a }, transfer || []);

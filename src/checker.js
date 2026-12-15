@@ -139,7 +139,7 @@
       dupId: (p) => [`${p.n} value(s) repeat an ID that appears earlier (and are not whole-row copies).`, 'An ID column should be unique. Check whether two different records share an ID, or one record is entered twice.'],
       natId: () => ['This column looks like it holds a national ID number.', 'Keep this file private; remove the column before sharing. This tool does not upload your data.'],
       ruleBroken: (p) => [`${p.n} value(s) break your rule "${p.rule}".`, 'Correct the value, or edit the rule if the rule is wrong.'],
-      ruleBad: (p) => [`Rule on line ${p.line} ("${p.text}") could not be used: ${p.why === 'column' ? `there is no column named "${p.col}"${p.hint ? ` (did you mean "${p.hint}"?)` : ''}` : p.why === 'regex' ? 'the pattern after "matches" is not a valid pattern' : 'the wording was not understood'}.`, 'Fix or delete this line in the rules box. Examples: age: between 0 and 100 / status: one of Active, Closed / id: unique'],
+      ruleBad: (p) => [`Rule on line ${p.line} ("${p.text}") could not be used: ${p.why === 'column' ? `there is no column named "${p.col}"${p.hint ? ` (did you mean "${p.hint}"?)` : ''}` : p.why === 'regex' ? 'the pattern after "matches" is not a valid pattern' : p.why === 'regexRisk' ? 'the pattern repeats a repeated group, which can make the check extremely slow; simplify it (for example ^\\d{6}$)' : 'the wording was not understood'}.`, 'Fix or delete this line in the rules box. Examples: age: between 0 and 100 / status: one of Active, Closed / id: unique'],
       contact: (p) => [`This column holds contact details (${p.kind}).`, 'Keep the file private; remove or mask the column before sharing. This tool does not upload your data.'],
     },
     hi: {
@@ -175,7 +175,7 @@
       dupId: (p) => [`${p.n} मान ऐसी आईडी दोहराते हैं जो पहले आ चुकी है (और पूरी पंक्ति की नक़ल नहीं हैं)।`, 'आईडी कॉलम यूनिक होना चाहिए। देखें कि दो अलग रिकॉर्ड एक आईडी साझा कर रहे हैं या एक ही रिकॉर्ड दो बार दर्ज है।'],
       natId: () => ['यह कॉलम राष्ट्रीय पहचान संख्या (जैसे आधार) जैसा लगता है।', 'इस फ़ाइल को निजी रखें; साझा करने से पहले यह कॉलम हटा दें। यह टूल आपका डेटा अपलोड नहीं करता।'],
       ruleBroken: (p) => [`${p.n} मान आपके नियम "${p.rule}" को तोड़ते हैं।`, 'मान सुधारें, या नियम गलत हो तो नियम बदलें।'],
-      ruleBad: (p) => [`पंक्ति ${p.line} का नियम ("${p.text}") इस्तेमाल नहीं हो सका: ${p.why === 'column' ? `"${p.col}" नाम का कोई कॉलम नहीं है${p.hint ? ` (क्या आपका मतलब "${p.hint}" था?)` : ''}` : p.why === 'regex' ? '"matches" के बाद का पैटर्न मान्य नहीं है' : 'शब्द-रचना समझ में नहीं आई'}।`, 'नियम-बॉक्स में इस पंक्ति को सुधारें या हटाएँ। उदाहरण: age: between 0 and 100 / status: one of Active, Closed / id: unique'],
+      ruleBad: (p) => [`पंक्ति ${p.line} का नियम ("${p.text}") इस्तेमाल नहीं हो सका: ${p.why === 'column' ? `"${p.col}" नाम का कोई कॉलम नहीं है${p.hint ? ` (क्या आपका मतलब "${p.hint}" था?)` : ''}` : p.why === 'regex' ? '"matches" के बाद का पैटर्न मान्य नहीं है' : p.why === 'regexRisk' ? 'पैटर्न में दोहराए गए समूह को फिर दोहराया गया है, जिससे जाँच बहुत धीमी हो सकती है; इसे सरल करें (जैसे ^\\d{6}$)' : 'शब्द-रचना समझ में नहीं आई'}।`, 'नियम-बॉक्स में इस पंक्ति को सुधारें या हटाएँ। उदाहरण: age: between 0 and 100 / status: one of Active, Closed / id: unique'],
       contact: (p) => [`यह कॉलम संपर्क जानकारी (${p.kind === 'email' ? 'ईमेल' : 'फ़ोन'}) रखता है।`, 'फ़ाइल को निजी रखें; साझा करने से पहले कॉलम हटाएँ या छिपाएँ। यह टूल आपका डेटा अपलोड नहीं करता।'],
     },
   };
@@ -220,6 +220,8 @@
    * One rule per line; lines starting with # are notes. Blank cells pass every rule except "required". */
   const RULE_NUM = '(-?\\d[\\d,]*\\.?\\d*|-?\\.\\d+)';
   const numArg = (s) => Number(String(s).replace(/,/g, ''));
+  // a group that itself repeats, followed by a repeat (e.g. (a+)+ or (\w*)*): exponential backtracking on some inputs
+  const RISKY_RE = /\((?:[^()\\]|\\.)*(?:[+*]|\{\d+,\d*\})(?:[^()\\]|\\.)*\)(?:[+*]|\{\d+,\d*\})|\((?:[^()\\]|\\.)*\|(?:[^()\\]|\\.)*\)(?:[+*]|\{\d+,\d*\})/;
   function parseRules(text) {
     const rules = [], errors = [];
     String(text || '').split(/\r?\n/).forEach((raw, idx) => {
@@ -245,6 +247,7 @@
       else if ((m = /^(max|min)(?:imum)? length (\d+)$/.exec(low))) r = { kind: m[1] + 'len', n: +m[2] };
       else if ((m = /^matches\s+(.+)$/i.exec(spec))) {
         try { if (m[1].length > 200) throw new Error('long'); r = { kind: 'regex', re: new RegExp(m[1]) }; } catch (e) { return errors.push({ line: ln, text: line, why: 'regex' }); }
+        if (RISKY_RE.test(m[1])) return errors.push({ line: ln, text: line, why: 'regexRisk' }); // nested repetition such as (a+)+ can freeze the page
       } else if ((m = /^(on or after|on or before|after|before)\s+"?([^"]+?)"?$/i.exec(spec.replace(/\s+/g, ' ')))) r = { kind: 'order', op: m[1].toLowerCase(), other: m[2].trim() };
       if (!r) return errors.push({ line: ln, text: line, why: 'syntax' });
       rules.push(Object.assign(base, r));
@@ -272,7 +275,7 @@
         case 'max': { const n = parseNum(v); ok = n !== null && n <= rule.hi; break; }
         case 'maxlen': ok = [...v].length <= rule.n; break;
         case 'minlen': ok = [...v].length >= rule.n; break;
-        case 'regex': ok = rule.re.test(v); break;
+        case 'regex': ok = rule.re.test(v.length > 2000 ? v.slice(0, 2000) : v); break;
         case 'order': {
           const o = (data[i][rule.oc] === undefined ? '' : data[i][rule.oc]).trim();
           const a = ordDate(v), b = isBlank(o) ? null : ordDate(o);
@@ -634,9 +637,18 @@
     catch (e) { return { text: new TextDecoder('windows-1252').decode(u), encoding: 'Windows-1252 (the Excel "CSV" default; save as "CSV UTF-8" if accented or Hindi letters look wrong)' }; }
   }
   async function inflateRaw(bytes) {
-    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-    const out = new Uint8Array(await new Response(stream).arrayBuffer());
-    if (out.length > MAX_ENTRY) throw makeErr('tooLarge', 'A part of this workbook is too large when unpacked.');
+    // read in chunks and stop as soon as the output passes the limit, so a decompression bomb cannot exhaust memory
+    const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+    const parts = []; let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > MAX_ENTRY) { try { await reader.cancel(); } catch (e) { /* ignore */ } throw makeErr('tooLarge', 'A part of this workbook is too large when unpacked.'); }
+      parts.push(value);
+    }
+    const out = new Uint8Array(total); let o = 0;
+    for (const c of parts) { out.set(c, o); o += c.length; }
     return out;
   }
   function readZip(buf) {

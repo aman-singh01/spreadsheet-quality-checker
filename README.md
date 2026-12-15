@@ -4,13 +4,15 @@
 
 ![The same result in Hindi, dark theme](docs/screenshots/results-hi-dark.png)
 
+![On a phone, in Hindi](docs/screenshots/results-phone-hi.png)
+
 *Screenshots use the built-in synthetic sample, not real data.*
 
 A single web page that checks a spreadsheet (Excel `.xlsx` or CSV) and lists, in plain language, what looks wrong: duplicates, gaps, typos, impossible values, inconsistent dates. It can also give you a tidied copy with only the safe fixes applied. It is meant for small organisations (NGOs, schools, clinics, volunteer groups) that run on messy spreadsheets and have no analyst.
 
 **Your data stays on your computer.** The page has no server and makes no network requests: the file is read in the browser, and a Content-Security-Policy in the page blocks any connection. It also works offline once saved.
 
-`docs/index.html` is the whole tool (one file, no dependencies). Open it in a browser, drop in a spreadsheet, read the list. **New to this? Read [GUIDE.md](GUIDE.md)** (or [GUIDE.hi.md](GUIDE.hi.md) in Hindi), a plain-language guide for non-technical users. **Your own rules:** a rules box takes plain-words checks, one per line (`age: between 0 and 100`, `status: one of Active, Closed, Pending`, `id: unique`, `phone: required`, `email: email`, `joined: date`, `name: max length 50`, `pincode: matches ^\d{6}$`, `left: after joined`). Rule breaks are listed as high-priority problems with Excel row numbers, bad rule lines are reported (with a "did you mean" for misspelt column names) and never stop the check. A `matches` pattern is a JavaScript regular expression you write yourself; a pathological pattern can make a check slow, which is why checks run in a background worker.
+`docs/index.html` is the whole tool (one file, no dependencies). Open it in a browser, drop in a spreadsheet, read the list. **New to this? Read [GUIDE.md](GUIDE.md)** (or [GUIDE.hi.md](GUIDE.hi.md) in Hindi), a plain-language guide for non-technical users. **Your own rules:** a rules box takes plain-words checks, one per line (`age: between 0 and 100`, `status: one of Active, Closed, Pending`, `id: unique`, `phone: required`, `email: email`, `joined: date`, `name: max length 50`, `pincode: matches ^\d{6}$`, `left: after joined`). Rule breaks are listed as high-priority problems with Excel row numbers, bad rule lines are reported (with a "did you mean" for misspelt column names) and never stop the check. A `matches` pattern is a JavaScript regular expression you write yourself; patterns that repeat a repeated group, such as `(a+)+`, are refused because they can freeze a check, and a check that still runs longer than two minutes is stopped with a message.
 
 The page, every message, the summary and the downloaded problem list and change log are available in English and Hindi (switch at the top right, or open the page with `#hi`; Hindi browsers get Hindi by default). Try `examples/sample_beneficiaries_synthetic.csv`, a made-up table (no real people) with defects planted on purpose. Command line: `node cli.js data.csv --tidy tidied.csv`.
 
@@ -35,11 +37,11 @@ Blank cells are reported but deliberately not counted as "rows with a problem": 
 - Excel `.xlsx` and CSV only (not old `.xls`, `.ods`, Google Sheets links). For a workbook, only the first visible sheet is read; merged cells keep their value in the top-left cell and formulas show the last value Excel saved. CSV text is detected as UTF-8, UTF-16 or Excel's Windows-1252 default.
 - Phone checks assume 10-digit Indian mobile numbers (landlines and numbers with two entries in one cell are flagged too); ignore them for other countries.
 - Rules key off column names in English (age, phone, email, dob, lat, lon). Columns named another way get the general checks only.
-- Large files work: checks run in a background worker so the page stays responsive (200,000 rows took about 2 seconds in my test). Up to about 50 MB; beyond 500,000 rows only the first 500,000 are checked, and the report says so.
+- Large files work: checks run in a background worker so the page stays responsive (200,000 rows took about 2 seconds in my test; time grows with the number of cells, roughly 2 seconds per million, so a 50,000-row, 200-column sheet took about 18 seconds). A workbook that unpacks to more than 200 MB is refused, even if its header claims otherwise. Up to about 50 MB; beyond 500,000 rows only the first 500,000 are checked, and the report says so.
 
 ## How it was tested
 
-`npm test` (Node 18+, no packages) runs 35 tests, and CI runs them on Node 18, 20 and 22:
+`npm test` (Node 18+, no packages) runs 38 tests, and CI runs them on Node 18, 20 and 22:
 - a synthetic table with 15 planted defects: each must be found on the correct row, and nothing else may be flagged at high or medium severity;
 - a clean 400-row table of the kind that trips naive checkers (`Ward 1` vs `Ward 2`, `+91` phone numbers, two common similar-looking categories) must raise no high or medium flags;
 - CSV parsing edge cases (quotes, embedded line breaks, Windows line endings, BOM, semicolon and tab separators); empty and header-only files; 100,000 rows in a few seconds;

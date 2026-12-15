@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.2
+- Robustness: fuzz tests (random and malformed tables, corrupted workbooks, stress sizes), a decompression-bomb guard that stops reading at 200 MB even if the file lies about its size, refusal of regular expressions that can backtrack catastrophically, and a two-minute watchdog that stops a stuck check.
+- Phone layout: touch targets of at least 44 px, stacked buttons, language switch above the title on small screens.
+
 ## 1.2.1
 - New look: warmer palette, serif headings, soft gradient background, severity-coloured finding cards, upload icon, light and dark themes, print styles. Only fonts already on the device are used, so the page still makes no network requests. All text and controls meet WCAG AA contrast.
 

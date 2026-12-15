@@ -1,8 +1,12 @@
 {
   "name": "data-quality-checker",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Private, in-browser data-quality checker for CSV spreadsheets",
-  "scripts": { "build": "node build.js", "test": "node --test tests/checker.test.js" },
+  "scripts": {
+    "build": "node build.js",
+    "test": "node --test tests/checker.test.js",
+    "fuzz": "node tests/fuzz.js 5000 && node tests/fuzz_xlsx.js 2000 && node tests/stress.js"
+  },
   "license": "MIT",
   "private": true
 }

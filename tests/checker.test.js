@@ -363,3 +363,24 @@ test('rules: results are available in Hindi with the same numbers', () => {
   }
   assert.ok(DQ.plainSummary(r, 'x.csv', 'hi').includes('आपके नियम'));
 });
+
+// ---------- robustness ----------
+test('rules: patterns that can backtrack catastrophically are refused, ordinary ones are kept', () => {
+  for (const pat of ['^(a+)+$', '^(\\w*)*$', '(a|aa)+$']) {
+    const r = DQ.parseRules('c: matches ' + pat); assert.equal(r.rules.length, 0, pat); assert.equal(r.errors[0].why, 'regexRisk');
+  }
+  for (const pat of ['^\\d{6}$', '^(\\+91)?[6-9]\\d{9}$', '^[A-Z]{2}-\\d{4}$', '(ab)+c']) assert.equal(DQ.parseRules('c: matches ' + pat).rules.length, 1, pat);
+  const t0 = Date.now(); DQ.analyze('a,c\n1,' + 'a'.repeat(40) + '!\n', { rules: 'c: matches ^(a+)+$' }); assert.ok(Date.now() - t0 < 1000);
+});
+
+test('fuzz: random and malformed tables never crash, hang or print undefined/NaN (short run)', () => {
+  const { spawnSync } = require('child_process');
+  const r = spawnSync(process.execPath, [require('path').join(__dirname, 'fuzz.js'), '250', '99'], { encoding: 'utf8', timeout: 120000 });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test('fuzz: corrupted workbooks are rejected cleanly (short run)', () => {
+  const { spawnSync } = require('child_process');
+  const r = spawnSync(process.execPath, [require('path').join(__dirname, 'fuzz_xlsx.js'), '120', '5'], { encoding: 'utf8', timeout: 120000 });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});

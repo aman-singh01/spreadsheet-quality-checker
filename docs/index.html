@@ -102,7 +102,8 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
 @keyframes sp{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){#status.busy::before{animation:none}button,.drop{transition:none}button:hover:not(:disabled){transform:none}}
 #fname:focus{outline:none}
-@media (max-width:560px){.wrap{padding:22px 14px 48px}.card{padding:15px 15px}.drop{padding:28px 12px}}
+@media (max-width:560px){.wrap{padding:22px 14px 48px}.card{padding:15px 15px}.drop{padding:28px 12px}.row button{flex:1 1 100%}.row .mute{flex:1 1 100%}.top{flex-direction:column}.lang{order:-1;align-self:flex-end;margin:0 0 6px}}
+@media (pointer:coarse){button,.lang button,details.paste summary,details.iss summary{min-height:44px}.opt{padding:6px 0}.opt input{width:22px;height:22px;vertical-align:-5px}details.paste summary{display:flex;align-items:center}}
 @media print{body{background:#fff}.drop,#rulesBox,.paste,.lang,#cleanCard,button{display:none!important}.card,details.iss{box-shadow:none}}
 </style>
 </head>
@@ -301,7 +302,7 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
       dupId: (p) => [`${p.n} value(s) repeat an ID that appears earlier (and are not whole-row copies).`, 'An ID column should be unique. Check whether two different records share an ID, or one record is entered twice.'],
       natId: () => ['This column looks like it holds a national ID number.', 'Keep this file private; remove the column before sharing. This tool does not upload your data.'],
       ruleBroken: (p) => [`${p.n} value(s) break your rule "${p.rule}".`, 'Correct the value, or edit the rule if the rule is wrong.'],
-      ruleBad: (p) => [`Rule on line ${p.line} ("${p.text}") could not be used: ${p.why === 'column' ? `there is no column named "${p.col}"${p.hint ? ` (did you mean "${p.hint}"?)` : ''}` : p.why === 'regex' ? 'the pattern after "matches" is not a valid pattern' : 'the wording was not understood'}.`, 'Fix or delete this line in the rules box. Examples: age: between 0 and 100 / status: one of Active, Closed / id: unique'],
+      ruleBad: (p) => [`Rule on line ${p.line} ("${p.text}") could not be used: ${p.why === 'column' ? `there is no column named "${p.col}"${p.hint ? ` (did you mean "${p.hint}"?)` : ''}` : p.why === 'regex' ? 'the pattern after "matches" is not a valid pattern' : p.why === 'regexRisk' ? 'the pattern repeats a repeated group, which can make the check extremely slow; simplify it (for example ^\\d{6}$)' : 'the wording was not understood'}.`, 'Fix or delete this line in the rules box. Examples: age: between 0 and 100 / status: one of Active, Closed / id: unique'],
       contact: (p) => [`This column holds contact details (${p.kind}).`, 'Keep the file private; remove or mask the column before sharing. This tool does not upload your data.'],
     },
     hi: {
@@ -337,7 +338,7 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
       dupId: (p) => [`${p.n} मान ऐसी आईडी दोहराते हैं जो पहले आ चुकी है (और पूरी पंक्ति की नक़ल नहीं हैं)।`, 'आईडी कॉलम यूनिक होना चाहिए। देखें कि दो अलग रिकॉर्ड एक आईडी साझा कर रहे हैं या एक ही रिकॉर्ड दो बार दर्ज है।'],
       natId: () => ['यह कॉलम राष्ट्रीय पहचान संख्या (जैसे आधार) जैसा लगता है।', 'इस फ़ाइल को निजी रखें; साझा करने से पहले यह कॉलम हटा दें। यह टूल आपका डेटा अपलोड नहीं करता।'],
       ruleBroken: (p) => [`${p.n} मान आपके नियम "${p.rule}" को तोड़ते हैं।`, 'मान सुधारें, या नियम गलत हो तो नियम बदलें।'],
-      ruleBad: (p) => [`पंक्ति ${p.line} का नियम ("${p.text}") इस्तेमाल नहीं हो सका: ${p.why === 'column' ? `"${p.col}" नाम का कोई कॉलम नहीं है${p.hint ? ` (क्या आपका मतलब "${p.hint}" था?)` : ''}` : p.why === 'regex' ? '"matches" के बाद का पैटर्न मान्य नहीं है' : 'शब्द-रचना समझ में नहीं आई'}।`, 'नियम-बॉक्स में इस पंक्ति को सुधारें या हटाएँ। उदाहरण: age: between 0 and 100 / status: one of Active, Closed / id: unique'],
+      ruleBad: (p) => [`पंक्ति ${p.line} का नियम ("${p.text}") इस्तेमाल नहीं हो सका: ${p.why === 'column' ? `"${p.col}" नाम का कोई कॉलम नहीं है${p.hint ? ` (क्या आपका मतलब "${p.hint}" था?)` : ''}` : p.why === 'regex' ? '"matches" के बाद का पैटर्न मान्य नहीं है' : p.why === 'regexRisk' ? 'पैटर्न में दोहराए गए समूह को फिर दोहराया गया है, जिससे जाँच बहुत धीमी हो सकती है; इसे सरल करें (जैसे ^\\d{6}$)' : 'शब्द-रचना समझ में नहीं आई'}।`, 'नियम-बॉक्स में इस पंक्ति को सुधारें या हटाएँ। उदाहरण: age: between 0 and 100 / status: one of Active, Closed / id: unique'],
       contact: (p) => [`यह कॉलम संपर्क जानकारी (${p.kind === 'email' ? 'ईमेल' : 'फ़ोन'}) रखता है।`, 'फ़ाइल को निजी रखें; साझा करने से पहले कॉलम हटाएँ या छिपाएँ। यह टूल आपका डेटा अपलोड नहीं करता।'],
     },
   };
@@ -382,6 +383,8 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
    * One rule per line; lines starting with # are notes. Blank cells pass every rule except "required". */
   const RULE_NUM = '(-?\\d[\\d,]*\\.?\\d*|-?\\.\\d+)';
   const numArg = (s) => Number(String(s).replace(/,/g, ''));
+  // a group that itself repeats, followed by a repeat (e.g. (a+)+ or (\w*)*): exponential backtracking on some inputs
+  const RISKY_RE = /\((?:[^()\\]|\\.)*(?:[+*]|\{\d+,\d*\})(?:[^()\\]|\\.)*\)(?:[+*]|\{\d+,\d*\})|\((?:[^()\\]|\\.)*\|(?:[^()\\]|\\.)*\)(?:[+*]|\{\d+,\d*\})/;
   function parseRules(text) {
     const rules = [], errors = [];
     String(text || '').split(/\r?\n/).forEach((raw, idx) => {
@@ -407,6 +410,7 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
       else if ((m = /^(max|min)(?:imum)? length (\d+)$/.exec(low))) r = { kind: m[1] + 'len', n: +m[2] };
       else if ((m = /^matches\s+(.+)$/i.exec(spec))) {
         try { if (m[1].length > 200) throw new Error('long'); r = { kind: 'regex', re: new RegExp(m[1]) }; } catch (e) { return errors.push({ line: ln, text: line, why: 'regex' }); }
+        if (RISKY_RE.test(m[1])) return errors.push({ line: ln, text: line, why: 'regexRisk' }); // nested repetition such as (a+)+ can freeze the page
       } else if ((m = /^(on or after|on or before|after|before)\s+"?([^"]+?)"?$/i.exec(spec.replace(/\s+/g, ' ')))) r = { kind: 'order', op: m[1].toLowerCase(), other: m[2].trim() };
       if (!r) return errors.push({ line: ln, text: line, why: 'syntax' });
       rules.push(Object.assign(base, r));
@@ -434,7 +438,7 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
         case 'max': { const n = parseNum(v); ok = n !== null && n <= rule.hi; break; }
         case 'maxlen': ok = [...v].length <= rule.n; break;
         case 'minlen': ok = [...v].length >= rule.n; break;
-        case 'regex': ok = rule.re.test(v); break;
+        case 'regex': ok = rule.re.test(v.length > 2000 ? v.slice(0, 2000) : v); break;
         case 'order': {
           const o = (data[i][rule.oc] === undefined ? '' : data[i][rule.oc]).trim();
           const a = ordDate(v), b = isBlank(o) ? null : ordDate(o);
@@ -796,9 +800,18 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
     catch (e) { return { text: new TextDecoder('windows-1252').decode(u), encoding: 'Windows-1252 (the Excel "CSV" default; save as "CSV UTF-8" if accented or Hindi letters look wrong)' }; }
   }
   async function inflateRaw(bytes) {
-    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-    const out = new Uint8Array(await new Response(stream).arrayBuffer());
-    if (out.length > MAX_ENTRY) throw makeErr('tooLarge', 'A part of this workbook is too large when unpacked.');
+    // read in chunks and stop as soon as the output passes the limit, so a decompression bomb cannot exhaust memory
+    const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+    const parts = []; let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > MAX_ENTRY) { try { await reader.cancel(); } catch (e) { /* ignore */ } throw makeErr('tooLarge', 'A part of this workbook is too large when unpacked.'); }
+      parts.push(value);
+    }
+    const out = new Uint8Array(total); let o = 0;
+    for (const c of parts) { out.set(c, o); o += c.length; }
     return out;
   }
   function readZip(buf) {
@@ -992,7 +1005,7 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
       errs: {
         notXlsx: 'This does not look like an .xlsx workbook. It may be an old .xls, a password-protected file or damaged. In Excel, use File, Save As, "Excel Workbook (.xlsx)" or "CSV UTF-8".',
         damaged: 'This workbook file is damaged.', tooLarge: 'A part of this workbook is too large when unpacked.', compression: 'This workbook uses a compression method that is not supported.',
-        noSheet: 'Could not find the first sheet inside the workbook.', noSheets: 'The workbook has no sheets.', sheetLarge: 'The sheet is too large.',
+        timeout: 'The check took too long and was stopped. If you used a "matches" rule, simplify it; otherwise try a smaller file.', noSheet: 'Could not find the first sheet inside the workbook.', noSheets: 'The workbook has no sheets.', sheetLarge: 'The sheet is too large.',
       },
       rulesSum: 'Add your own rules (optional)', rulesLabel: 'Your rules, one per line',
       rulesIntro: 'Tell the checker what is allowed in your data, in plain words, one rule per line. Anything that breaks a rule is listed as a high-priority problem.',
@@ -1045,7 +1058,7 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
       errs: {
         notXlsx: 'यह .xlsx वर्कबुक जैसी नहीं लगती। हो सकता है यह पुरानी .xls हो, पासवर्ड वाली हो या खराब हो चुकी हो। Excel में File, Save As में "Excel Workbook (.xlsx)" या "CSV UTF-8" चुनें।',
         damaged: 'यह वर्कबुक फ़ाइल खराब है।', tooLarge: 'इस वर्कबुक का एक हिस्सा खोलने पर बहुत बड़ा हो जाता है।', compression: 'यह वर्कबुक ऐसी संपीड़न विधि इस्तेमाल करती है जो समर्थित नहीं है।',
-        noSheet: 'वर्कबुक में पहली शीट नहीं मिली।', noSheets: 'वर्कबुक में कोई शीट नहीं है।', sheetLarge: 'शीट बहुत बड़ी है।',
+        timeout: 'जाँच में बहुत समय लगा और उसे रोक दिया गया। अगर आपने "matches" नियम इस्तेमाल किया है तो उसे सरल करें; नहीं तो छोटी फ़ाइल आज़माएँ।', noSheet: 'वर्कबुक में पहली शीट नहीं मिली।', noSheets: 'वर्कबुक में कोई शीट नहीं है।', sheetLarge: 'शीट बहुत बड़ी है।',
       },
       rulesSum: 'अपने नियम जोड़ें (वैकल्पिक)', rulesLabel: 'आपके नियम, हर पंक्ति में एक',
       rulesIntro: 'सरल शब्दों में चेकर को बताएँ कि आपके डेटा में क्या मान्य है, हर पंक्ति में एक नियम। जो भी नियम तोड़ेगा वह ऊँची प्राथमिकता की समस्या के रूप में दिखेगा।',
@@ -1088,7 +1101,9 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
         (async () => { try { resolve(cmd === 'prepare' ? await prepare(a) : cmd === 'analyze' ? DQ.analyze(a.text, a.opts) : DQ.clean(a.text, a.opts)); } catch (err) { reject(err); } })();
         return;
       }
-      const done = () => { w.terminate(); URL.revokeObjectURL(url); };
+      let timer;
+      const done = () => { clearTimeout(timer); w.terminate(); URL.revokeObjectURL(url); };
+      timer = setTimeout(() => { done(); const er = new Error('The check took too long and was stopped.'); er.code = 'timeout'; reject(er); }, 120000);
       w.onmessage = (e) => { done(); if (e.data.err) { const er = new Error(e.data.err); er.code = e.data.code; reject(er); } else resolve(e.data.ok); };
       w.onerror = (e) => { done(); reject(new Error(e.message || 'The checker stopped unexpectedly.')); };
       w.postMessage({ cmd, a }, transfer || []);
@@ -1178,7 +1193,7 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
     $('paste').setAttribute('aria-label', t('pasteLabel'));
     $('ruleHelp').innerHTML = `<caption class="sr">${esc(t('rhCap'))}</caption><tr><th scope="col">${esc(t('rhRule'))}</th><th scope="col">${esc(t('rhMeans'))}</th></tr>` + T[lang].rh.map((x) => `<tr><td class="val">${esc(x[0])}</td><td>${esc(x[1])}</td></tr>`).join('') + `<tr><td colspan="2" class="mute">${esc(t('rhFoot'))}</td></tr>`;
     $('foot1').innerHTML = t('foot1', pill('high'), pill('medium'), pill('low'));
-    $('foot2').innerHTML = t('foot2', '1.2.1', '<a href="https://github.com/aman-singh01/spreadsheet-quality-checker" target="_blank" rel="noopener">');
+    $('foot2').innerHTML = t('foot2', '1.2.2', '<a href="https://github.com/aman-singh01/spreadsheet-quality-checker" target="_blank" rel="noopener">');
     $('l-en').setAttribute('aria-pressed', String(lang === 'en')); $('l-hi').setAttribute('aria-pressed', String(lang === 'hi'));
     if (busyKey) $('status').textContent = t(busyKey);
     if (errFn) $('err').textContent = errFn();
