@@ -1,4 +1,4 @@
-# Spreadsheet data-quality checker
+# Spreadsheet Data Quality Checker
 
 ![The checker on a made-up sample, English, light theme](docs/screenshots/results-en-light.png)
 

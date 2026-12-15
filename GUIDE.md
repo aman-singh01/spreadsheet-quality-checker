@@ -1,4 +1,4 @@
-# How to use the spreadsheet data-quality checker
+# How to use the Spreadsheet Data Quality Checker
 
 For anyone who keeps lists in a spreadsheet: beneficiaries, students, patients, donors, inventory, survey answers. No technical knowledge needed.
 
