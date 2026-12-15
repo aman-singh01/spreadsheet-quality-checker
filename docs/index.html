@@ -800,6 +800,15 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
     catch (e) { return { text: new TextDecoder('windows-1252').decode(u), encoding: 'Windows-1252 (the Excel "CSV" default; save as "CSV UTF-8" if accented or Hindi letters look wrong)' }; }
   }
   async function inflateRaw(bytes) {
+    // older Node versions (18, 20) lack 'deflate-raw' in DecompressionStream; use zlib there (browsers never take this path)
+    if (typeof process !== 'undefined' && process.versions && process.versions.node && typeof require === 'function') {
+      let ok = true;
+      try { new DecompressionStream('deflate-raw'); } catch (e) { ok = false; }
+      if (!ok) {
+        try { return new Uint8Array(require('zlib').inflateRawSync(bytes, { maxOutputLength: MAX_ENTRY })); }
+        catch (e) { throw makeErr(/larger than|maxOutputLength|ERR_BUFFER_TOO_LARGE/i.test(String(e && (e.message + e.code))) ? 'tooLarge' : 'damaged', 'This workbook could not be unpacked.'); }
+      }
+    }
     // read in chunks and stop as soon as the output passes the limit, so a decompression bomb cannot exhaust memory
     const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
     const parts = []; let total = 0;

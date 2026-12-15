@@ -2,6 +2,7 @@
 
 ## 1.2.2
 - Robustness: fuzz tests (random and malformed tables, corrupted workbooks, stress sizes), a decompression-bomb guard that stops reading at 200 MB even if the file lies about its size, refusal of regular expressions that can backtrack catastrophically, and a two-minute watchdog that stops a stuck check.
+- Fix found by the first GitHub CI run: reading `.xlsx` in the Node engine and command line failed on Node 18 and 20 (no `deflate-raw` in their DecompressionStream); it now falls back to zlib there. Browsers were not affected.
 - Phone layout: touch targets of at least 44 px, stacked buttons, language switch above the title on small screens.
 
 ## 1.2.1
