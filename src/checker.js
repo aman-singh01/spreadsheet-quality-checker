@@ -504,14 +504,21 @@
     }
     const rowNums = [...grid.keys()].sort((a, b) => a - b);
     if (!rowNums.length) return { csv: '', sheetName: attr(firstVisible, 'name'), sheetCount: sheetTags.length, rowOffset: 0 };
-    const first = rowNums[0], last = rowNums[rowNums.length - 1], lines = [];
+    // Skip title/notes rows above the table: the header is the first row that is about as wide as the widest of the first 50 rows.
+    const head = rowNums.filter((r) => r < rowNums[0] + 50), widest = Math.max(...head.map((r) => grid.get(r).size));
+    const hdr = widest >= 2 ? head.find((r) => grid.get(r).size >= Math.max(2, Math.ceil(widest * 0.6))) : rowNums[0];
+    const skipped = rowNums.filter((r) => r < hdr).length;
+    // Ignore up to 3 trailing one-cell rows (totals, notes) when the table is at least 4 columns wide.
+    let end = rowNums.length - 1, footer = 0;
+    while (widest >= 4 && footer < 3 && end > 0 && rowNums[end] > hdr && grid.get(rowNums[end]).size <= 1) { end--; footer++; }
+    const first = hdr, last = rowNums[end], lines = [];
     if (last - first > 1048576) throw new Error('The sheet is too large.');
     for (let r = first; r <= last; r++) {
       const cells = grid.get(r), arr = new Array(maxCol + 1).fill('');
       if (cells) for (const [c, v] of cells) arr[c] = v;
       lines.push(csvLine(arr, ','));
     }
-    return { csv: lines.join('\n') + '\n', sheetName: attr(firstVisible, 'name'), sheetCount: sheetTags.length, rowOffset: first - 1 };
+    return { csv: lines.join('\n') + '\n', sheetName: attr(firstVisible, 'name'), sheetCount: sheetTags.length, rowOffset: first - 1, skippedRows: skipped, footerRows: footer };
   }
 
   /* ---------------- synthetic sample (clearly not real people) ---------------- */

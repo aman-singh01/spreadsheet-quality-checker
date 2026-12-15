@@ -6,6 +6,7 @@
 - Tidied copy with change log (trim spaces, placeholders to blanks, unify spellings, optional duplicate removal).
 - Coordinate checks; blank cells reported separately from record-level problems.
 - Fixes from testing on four real public datasets: long-format ID columns, name-valued "contact" columns, short-name typo suggestions, duplicate-row severity.
+- Excel files: skips title rows above the table and up to three one-cell total/note rows below it, and says so. Found by testing on a workbook saved by real Microsoft Excel.
 - Accessibility pass (keyboard, screen-reader announcements, AA contrast in light and dark), Content-Security-Policy, command-line runner, CI.
 
 ## 0.1.0

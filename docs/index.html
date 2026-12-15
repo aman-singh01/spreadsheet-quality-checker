@@ -620,14 +620,21 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
     }
     const rowNums = [...grid.keys()].sort((a, b) => a - b);
     if (!rowNums.length) return { csv: '', sheetName: attr(firstVisible, 'name'), sheetCount: sheetTags.length, rowOffset: 0 };
-    const first = rowNums[0], last = rowNums[rowNums.length - 1], lines = [];
+    // Skip title/notes rows above the table: the header is the first row that is about as wide as the widest of the first 50 rows.
+    const head = rowNums.filter((r) => r < rowNums[0] + 50), widest = Math.max(...head.map((r) => grid.get(r).size));
+    const hdr = widest >= 2 ? head.find((r) => grid.get(r).size >= Math.max(2, Math.ceil(widest * 0.6))) : rowNums[0];
+    const skipped = rowNums.filter((r) => r < hdr).length;
+    // Ignore up to 3 trailing one-cell rows (totals, notes) when the table is at least 4 columns wide.
+    let end = rowNums.length - 1, footer = 0;
+    while (widest >= 4 && footer < 3 && end > 0 && rowNums[end] > hdr && grid.get(rowNums[end]).size <= 1) { end--; footer++; }
+    const first = hdr, last = rowNums[end], lines = [];
     if (last - first > 1048576) throw new Error('The sheet is too large.');
     for (let r = first; r <= last; r++) {
       const cells = grid.get(r), arr = new Array(maxCol + 1).fill('');
       if (cells) for (const [c, v] of cells) arr[c] = v;
       lines.push(csvLine(arr, ','));
     }
-    return { csv: lines.join('\n') + '\n', sheetName: attr(firstVisible, 'name'), sheetCount: sheetTags.length, rowOffset: first - 1 };
+    return { csv: lines.join('\n') + '\n', sheetName: attr(firstVisible, 'name'), sheetCount: sheetTags.length, rowOffset: first - 1, skippedRows: skipped, footerRows: footer };
   }
 
   /* ---------------- synthetic sample (clearly not real people) ---------------- */
@@ -677,7 +684,7 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
     const u = new Uint8Array(a.buf);
     if (/\.xlsx$/i.test(a.name) || (u[0] === 0x50 && u[1] === 0x4b)) {
       const w = await DQ.readWorkbook(a.buf);
-      return { text: w.csv, rowOffset: w.rowOffset, note: `Checked sheet “${w.sheetName}”${w.sheetCount > 1 ? ' (the first of ' + w.sheetCount + ' sheets; the others were not checked)' : ''}. Dates are shown as YYYY-MM-DD and row numbers match your sheet.` };
+      return { text: w.csv, rowOffset: w.rowOffset, note: [`Checked sheet “${w.sheetName}”${w.sheetCount > 1 ? ' (the first of ' + w.sheetCount + ' sheets; the others were not checked)' : ''}.`, w.skippedRows ? `Skipped ${w.skippedRows} title or note row(s) above the column names.` : '', w.footerRows ? `Ignored ${w.footerRows} total or note row(s) below the table.` : '', 'Dates are shown as YYYY-MM-DD and row numbers match your sheet.'].filter(Boolean).join(' ') };
     }
     const d = DQ.decodeBuffer(a.buf);
     return { text: d.text, rowOffset: 0, note: d.encoding === 'UTF-8' ? '' : 'File read as ' + d.encoding + '.' };

@@ -130,7 +130,7 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
     const u = new Uint8Array(a.buf);
     if (/\.xlsx$/i.test(a.name) || (u[0] === 0x50 && u[1] === 0x4b)) {
       const w = await DQ.readWorkbook(a.buf);
-      return { text: w.csv, rowOffset: w.rowOffset, note: `Checked sheet “${w.sheetName}”${w.sheetCount > 1 ? ' (the first of ' + w.sheetCount + ' sheets; the others were not checked)' : ''}. Dates are shown as YYYY-MM-DD and row numbers match your sheet.` };
+      return { text: w.csv, rowOffset: w.rowOffset, note: [`Checked sheet “${w.sheetName}”${w.sheetCount > 1 ? ' (the first of ' + w.sheetCount + ' sheets; the others were not checked)' : ''}.`, w.skippedRows ? `Skipped ${w.skippedRows} title or note row(s) above the column names.` : '', w.footerRows ? `Ignored ${w.footerRows} total or note row(s) below the table.` : '', 'Dates are shown as YYYY-MM-DD and row numbers match your sheet.'].filter(Boolean).join(' ') };
     }
     const d = DQ.decodeBuffer(a.buf);
     return { text: d.text, rowOffset: 0, note: d.encoding === 'UTF-8' ? '' : 'File read as ' + d.encoding + '.' };

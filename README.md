@@ -31,11 +31,11 @@ Blank cells are reported but deliberately not counted as "rows with a problem": 
 
 ## How it was tested
 
-`npm test` (Node 18+, no packages) runs 24 tests, and CI runs them on Node 18, 20 and 22:
+`npm test` (Node 18+, no packages) runs 26 tests, and CI runs them on Node 18, 20 and 22:
 - a synthetic table with 15 planted defects: each must be found on the correct row, and nothing else may be flagged at high or medium severity;
 - a clean 400-row table of the kind that trips naive checkers (`Ward 1` vs `Ward 2`, `+91` phone numbers, two common similar-looking categories) must raise no high or medium flags;
 - CSV parsing edge cases (quotes, embedded line breaks, Windows line endings, BOM, semicolon and tab separators); empty and header-only files; 100,000 rows in a few seconds;
-- real `.xlsx` files written by openpyxl (an independent writer): Hindi and XML-special text, dates, booleans, leading-zero codes, a header on row 3 with reported row numbers still matching Excel, a hidden first sheet, and a clear error for non-xlsx input; Windows-1252 and UTF-16 text decoding; the 500,000-row cap;
+- a workbook saved by real Microsoft Excel (`tests/make_excel_fixture.ps1`: title row above the header, Excel date cells, a formula total and merged note below the table, text-formatted leading zeros) and real `.xlsx` files written by openpyxl: Hindi and XML-special text, dates, booleans, leading-zero codes, a header on row 3 with reported row numbers still matching Excel, a hidden first sheet, and a clear error for non-xlsx input; Windows-1252 and UTF-16 text decoding; the 500,000-row cap;
 - the five real-data fixes below, each as a regression test;
 - the tidied copy: changes are logged, nothing outside the chosen options changes, and a tidied file re-checks clean without hiding real problems.
 
@@ -57,7 +57,7 @@ I then ran it on four real public files (none are redistributed here; run `node 
 4. It rated columns with over 20% blanks as errors and counted blanks as bad rows, so every file looked 79 to 100% bad. Blanks are now reported separately.
 5. It called repeated rows "high" in a table with no unique ID, where repeats can be genuine. That is now "medium" with a note.
 
-Honest limits: the `.xlsx` reader has been tested on files from openpyxl, not yet on a wide range of files saved by Excel, LibreOffice or Google Sheets, and the page has been tried in one browser (Chromium). Accessibility was checked by computing colour contrast (all text and controls at least WCAG AA in light and dark) and by designing for keyboard use and screen-reader announcements; it has not been tested with a real screen reader. Also, the four real files above were used to tune the checker, so they are not an independent test, and there is no ground truth for what is really wrong in them: I characterised the flagged phone values by their pattern, not by checking each against its source. More datasets, ideally spreadsheets from small organisations that agree to a check, are the next test. The two files that contain staff names and contact numbers were summarised by counts only.
+Honest limits: the `.xlsx` reader has been tested on files from Microsoft Excel (365/2013 desktop) and openpyxl, not LibreOffice or Google Sheets exports. The page ran correctly in Chromium and Firefox 157 (Excel upload, Windows-1252 CSV, 100,000-row paste through the worker, a script-injection probe); Safari/WebKit is untested. Accessibility: automated axe-core audit with no violations on the start and results states, computed AA colour contrast in light and dark, and keyboard order checked; no real screen reader or user with a disability has tested it. The real-user pilot plan is in [PILOT.md](PILOT.md). Also, the four real files above were used to tune the checker, so they are not an independent test, and there is no ground truth for what is really wrong in them: I characterised the flagged phone values by their pattern, not by checking each against its source. More datasets, ideally spreadsheets from small organisations that agree to a check, are the next test. The two files that contain staff names and contact numbers were summarised by counts only.
 
 ## Build
 

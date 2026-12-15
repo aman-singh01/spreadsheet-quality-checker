@@ -233,3 +233,29 @@ test('very large files: only the first maxRows are checked, and the summary says
   assert.strictEqual(r.summary.rows, 10); assert.strictEqual(r.summary.truncatedFrom, 50);
   assert.match(DQ.plainSummary(r), /only the first 10/);
 });
+
+// Workbook saved by real Microsoft Excel (tests/make_excel_fixture.ps1): title row above the header, Excel date cells
+// with display formats, a formula total and a merged note below the table, text-formatted leading zeros, Hindi text.
+test('reads a workbook saved by real Excel: skips title and footer rows, keeps Excel row numbers', async () => {
+  const fs = require('fs'), path = require('path');
+  const b = fs.readFileSync(path.join(__dirname, 'fixtures', 'excel_made.xlsx'));
+  const w = await DQ.readWorkbook(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
+  assert.equal(w.sheetName, 'Members');
+  assert.equal(w.rowOffset, 2);
+  assert.equal(w.skippedRows, 1);
+  assert.equal(w.footerRows, 2);
+  assert.ok(w.csv.startsWith('id,name,age,joined,amount,phone,city,active\n'));
+  assert.ok(w.csv.includes('2024-03-05') && w.csv.includes('2024-03-07'), 'date cells with display formats become ISO dates');
+  assert.ok(w.csv.includes('0098765432'), 'text-formatted leading zeros kept');
+  assert.ok(w.csv.includes('हिन्दी'), 'Hindi text intact');
+  const r = DQ.analyze(w.csv, { rowOffset: w.rowOffset });
+  const at = (type, col) => r.issues.find((i) => i.type === type && (!col || i.col === col));
+  assert.deepEqual(at('impossible value', 'age').cells.map((c) => c.row), [5]);
+  assert.deepEqual(at('impossible date', 'joined').cells.map((c) => c.row), [5]);
+  assert.ok(!r.issues.some((i) => i.type === 'blank values'), 'footer rows must not create blank-cell alarms');
+});
+
+test('a sparse last data row is kept when the table is narrow', async () => {
+  const r = DQ.analyze('a,b,c\n1,2,3\n4,5,6\n7,,\n');
+  assert.equal(r.summary.rows, 3);
+});

@@ -40,7 +40,9 @@ Under the summary you can download a cleaned copy and a **change log**. The tidi
 
 **My Hindi or accented letters look wrong.** Save as "CSV UTF-8" (Excel: File, Save As, choose "CSV UTF-8"), or use the `.xlsx` file directly. The page tells you if it had to guess the encoding.
 
-**My title or notes are above the column names.** The checker treats the first filled row as the column names. Put the column names on the first row, or delete the title rows, for the best result.
+**My title or notes are above the column names.** For Excel files the checker skips title rows above the table and total/note rows (up to three one-cell rows) below it, and tells you it did. Row numbers still match your sheet. For CSV files, the first row must be the column names.
+
+**Google Sheets.** Use File, Download, Microsoft Excel (.xlsx) or CSV, then drop that file here.
 
 **Only the first sheet is checked.** Move the sheet you want to the front, or save it on its own.
 
