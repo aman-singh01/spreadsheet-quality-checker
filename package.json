@@ -1,0 +1,8 @@
+{
+  "name": "data-quality-checker",
+  "version": "0.1.0",
+  "description": "Private, in-browser data-quality checker for CSV spreadsheets",
+  "scripts": { "build": "node build.js", "test": "node --test tests/checker.test.js" },
+  "license": "MIT",
+  "private": true
+}

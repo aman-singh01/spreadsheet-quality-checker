@@ -1,0 +1,373 @@
+/* Data-quality checker engine. Pure functions, no dependencies, no network. Runs in a browser or in Node.
+ *
+ *   const r = DQ.analyze(csvText);   // r.issues, r.columns, r.summary
+ *
+ * Severity: high = very likely an error, fix before using the data; medium = probably worth a look;
+ * low = tidy-up; info = a note. Every flag is a hint for a person to judge, not a verdict: the checker cannot know
+ * what is true, only what is inconsistent.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.DQ = factory();
+})(this, function () {
+  'use strict';
+
+  const MISSING = new Set(['na', 'n/a', 'n.a.', 'nan', 'null', 'none', 'nil', '-', '--', '?', 'unknown', 'missing', 'not available', '#n/a']);
+  const CAP = 2000; // most affected cells stored per issue (counts stay exact)
+
+  /* ---------------- CSV parsing ---------------- */
+  function detectDelimiter(text) {
+    // the header line decides: the separator that appears most often outside quotes (ties go to comma)
+    const head = text.split(/\r?\n/, 1)[0];
+    let best = ',', bestN = 0;
+    for (const d of [',', ';', '\t', '|']) {
+      let n = 0, q = false;
+      for (const ch of head) { if (ch === '"') q = !q; else if (ch === d && !q) n++; }
+      if (n > bestN) { bestN = n; best = d; }
+    }
+    return best;
+  }
+
+  function parseCSV(text) {
+    if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+    const delim = detectDelimiter(text);
+    const rows = [];
+    let row = [], field = '', q = false, i = 0;
+    const n = text.length;
+    while (i < n) {
+      const ch = text[i];
+      if (q) {
+        if (ch === '"') { if (text[i + 1] === '"') { field += '"'; i += 2; continue; } q = false; i++; continue; }
+        field += ch; i++; continue;
+      }
+      if (ch === '"' && field === '') { q = true; i++; continue; }
+      if (ch === delim) { row.push(field); field = ''; i++; continue; }
+      if (ch === '\r') { i++; continue; }
+      if (ch === '\n') { row.push(field); rows.push(row); row = []; field = ''; i++; continue; }
+      field += ch; i++;
+    }
+    if (field !== '' || row.length) { row.push(field); rows.push(row); }
+    return { rows, delim };
+  }
+
+  /* ---------------- value helpers ---------------- */
+  const NUM_RE = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
+  function parseNum(s) {
+    let t = s.trim().replace(/^(rs\.?|inr|₹|\$|€|£)\s*/i, '').replace(/%$/, '').trim();
+    if (/^[+-]?\d{1,3}(,\d{2,3})+(\.\d+)?$/.test(t)) t = t.replace(/,/g, ''); // 1,200 or 1,00,000
+    return NUM_RE.test(t) ? Number(t) : null;
+  }
+  const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
+  function validYMD(y, m, d) {
+    if (m < 1 || m > 12 || d < 1) return false;
+    const dim = [31, (y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0)) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1];
+    return d <= dim;
+  }
+  /* syntactic date parse: returns {kind, a, b, c, ...} or null. kind: 'ymd' | 'xxy' (day/month ambiguous) | 'dmony' */
+  function dateShape(s) {
+    let m;
+    s = s.trim();
+    if ((m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[ T].*)?$/.exec(s))) return { kind: 'ymd', y: +m[1], m: +m[2], d: +m[3] };
+    if ((m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2}|\d{4})$/.exec(s))) return { kind: 'xxy', a: +m[1], b: +m[2], y: +m[3] < 100 ? 2000 + +m[3] : +m[3], sep: s.match(/[-/.]/)[0] };
+    if ((m = /^(\d{1,2})[ -]([A-Za-z]{3,9})[ ,-]+(\d{2}|\d{4})$/.exec(s))) {
+      const mo = MONTHS[m[2].slice(0, 4).toLowerCase()] || MONTHS[m[2].slice(0, 3).toLowerCase()];
+      if (mo) return { kind: 'dmony', d: +m[1], m: mo, y: +m[3] < 100 ? 2000 + +m[3] : +m[3] };
+    }
+    return null;
+  }
+  function lev(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+    let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i];
+      let rowMin = i;
+      for (let j = 1; j <= b.length; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (cur[j] < rowMin) rowMin = cur[j];
+      }
+      if (rowMin > max) return max + 1;
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+  function phoneDigits(v) {
+    const d = v.replace(/[\s().-]/g, '');
+    if (/^\+?91\d{10}$/.test(d)) return d.replace(/^\+?91/, '');
+    if (/^0\d{10}$/.test(d)) return d.slice(1);
+    return d;
+  }
+  const normKey = (s) => s.toLowerCase().replace(/[^a-z0-9ऀ-ॿ]+/g, '');
+  const stripDigits = (s) => s.replace(/\d+/g, '#');
+  const median = (a) => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+
+  /* ---------------- analysis ---------------- */
+  function analyze(text, opts = {}) {
+    const nowYear = opts.nowYear || new Date().getFullYear();
+    const { rows: allRows, delim } = parseCSV(text);
+    const issues = [];
+    const add = (sev, type, col, msg, fix, cells) => {
+      const c = cells || [];
+      issues.push({ sev, type, col, msg, fix, count: c.length || 1, rows: c.slice(0, CAP).map((x) => x.row), cells: c.slice(0, CAP), examples: c.slice(0, 5) });
+    };
+    if (!allRows.length) return { empty: true, issues, columns: [], summary: { rows: 0, cols: 0 } };
+
+    // header
+    let header = allRows[0].map((h, i) => (h.trim() === '' ? `(column ${i + 1})` : h.trim()));
+    const seenH = new Map();
+    header.forEach((h) => seenH.set(h.toLowerCase(), (seenH.get(h.toLowerCase()) || 0) + 1));
+    const dupH = [...seenH].filter(([, c]) => c > 1).map(([h]) => h);
+    if (dupH.length) add('high', 'duplicate column names', null, `Repeated column names: ${dupH.join(', ')}.`, 'Rename them so each column has a unique name; tools often silently keep only one.', []);
+    if (allRows[0].some((h) => h.trim() === '')) add('medium', 'blank column name', null, 'One or more columns have no name.', 'Give every column a name.', []);
+    const ncol = header.length;
+
+    let data = allRows.slice(1);
+    const rowFlags = new Map(); // row -> count of medium/high flags
+    const flag = (row) => rowFlags.set(row, (rowFlags.get(row) || 0) + 1);
+    // ragged rows
+    const ragged = [];
+    data.forEach((r, i) => { if (!(r.length === 1 && r[0].trim() === '') && r.length !== ncol) ragged.push({ row: i + 2, value: `${r.length} fields (expected ${ncol})` }); });
+    if (ragged.length) add('high', 'wrong number of fields', null, `${ragged.length} row(s) have a different number of fields than the header.`, 'Usually an unquoted comma, a stray line break or a merged cell. Fix at source before analysing: values may sit in the wrong columns.', ragged);
+    // blank rows
+    const blankRows = [];
+    data.forEach((r, i) => { if (r.every((c) => c.trim() === '')) blankRows.push({ row: i + 2, value: '(blank row)' }); });
+    if (blankRows.length) add('low', 'blank rows', null, `${blankRows.length} completely blank row(s).`, 'Delete them.', blankRows);
+    const keep = data.map((r, i) => i).filter((i) => !data[i].every((c) => c.trim() === ''));
+    const nrow = keep.length;
+    const get = (i, c) => (data[i][c] === undefined ? '' : data[i][c]);
+
+    // duplicate rows
+    const seenRow = new Map(), dupRows = [];
+    for (const i of keep) {
+      const k = data[i].map((c) => c.trim()).join('\u0001');
+      if (seenRow.has(k)) dupRows.push({ row: i + 2, value: `same as row ${seenRow.get(k)}` });
+      else seenRow.set(k, i + 2);
+    }
+    if (dupRows.length) add('high', 'duplicate rows', null, `${dupRows.length} row(s) are exact copies of an earlier row.`, 'Check whether they are the same record entered twice (then remove) or genuinely repeated events.', dupRows);
+
+    ragged.forEach((x) => flag(x.row));
+    dupRows.forEach((x) => flag(x.row));
+    const dupRowSet = new Set(dupRows.map((x) => x.row));
+    const columns = [];
+
+    for (let c = 0; c < ncol; c++) {
+      const name = header[c], lname = name.toLowerCase();
+      const ks = keep.filter((i) => data[i].length > c), N = ks.length;
+      const raw = ks.map((i) => data[i][c]), rowNo = ks.map((i) => i + 2);
+      const t = raw.map((v) => v.trim());
+      const blank = [], token = [], present = [];
+      t.forEach((v, k) => {
+        if (v === '') blank.push(k);
+        else if (MISSING.has(v.toLowerCase())) token.push(k);
+        else present.push(k);
+      });
+      const col = { name, type: 'text', n: N, missing: blank.length + token.length, unique: 0, issues: 0 };
+      const addC = (sev, type, msg, fix, ks, valFn) => {
+        add(sev, type, name, msg, fix, ks.map((k) => ({ row: rowNo[k], value: valFn ? valFn(k) : raw[k] })));
+        col.issues++;
+        if (sev === 'high' || sev === 'medium') ks.forEach((k) => flag(rowNo[k]));
+      };
+      col.unique = new Set(present.map((k) => t[k])).size;
+
+      // missing
+      if (N && present.length === 0) addC('high', 'empty column', 'Every value in this column is blank or a placeholder.', 'Drop the column or find the missing data.', [], null);
+      else {
+        if (blank.length) { const share = blank.length / N; addC(share > 0.2 ? 'high' : share > 0.05 ? 'medium' : 'low', 'blank values', `${blank.length} of ${N} (${(share * 100).toFixed(1)}%) are blank.`, share > 0.05 ? 'Decide whether blank means "unknown", "not applicable" or "forgot to enter", and record that consistently. Large gaps can bias any average.' : 'Fill in if the true value is known.', blank, () => '(blank)'); }
+        if (token.length) addC('medium', 'placeholder for missing', `${token.length} value(s) are placeholders such as N/A, none, "-" or unknown.`, 'Use one consistent way to mark missing data, ideally an empty cell, so tools do not read "N/A" as a real value.', token);
+      }
+      // whitespace
+      const ws = [];
+      raw.forEach((v, k) => { if (v !== '' && (v !== v.trim() || /\s{2,}/.test(v))) ws.push(k); });
+      if (ws.length) addC('low', 'stray spaces', `${ws.length} value(s) have leading, trailing or doubled spaces.`, 'Trim the spaces: "Delhi " and "Delhi" count as different values in most tools.', ws);
+
+      if (!present.length) { columns.push(col); continue; }
+      const nums = present.map((k) => parseNum(t[k]));
+      const numOK = nums.filter((x) => x !== null).length;
+      const dshape = present.map((k) => dateShape(t[k]));
+      const dateOK = dshape.filter(Boolean).length;
+      const idLike = /(^|[^a-z])(id|no|number|code|aadhaar|aadhar|pan|ref|pin|pincode|zip|phone|mobile|contact)([^a-z]|$)/.test(lname) || /(_id|id$)/.test(lname);
+      const phoneLike = /(phone|mobile|contact|cell|tel)/.test(lname);
+      const keyLike = /(^|[^a-z])id([^a-z]|$)|(uid|aadhaar|aadhar|serial|reference|ref[ _]?(no|number)|(student|patient|employee|member|beneficiary|household|customer|case|roll)[ _]*(no|number|id))/.test(lname);
+      const emailLike = /e-?mail/.test(lname) || present.filter((k) => t[k].includes('@')).length / present.length > 0.6;
+
+      if (phoneLike) {
+        col.type = 'phone';
+        const bad = present.filter((k) => !/^[6-9]\d{9}$/.test(phoneDigits(t[k])));
+        if (bad.length) addC('medium', 'phone number looks wrong', `${bad.length} number(s) are not a 10-digit Indian mobile number (after removing +91 or 0).`, 'Check for missing digits. Ignore this flag if the data is not from India.', bad);
+      } else if ((numOK / present.length >= 0.9 || (numOK >= 3 && present.length - numOK <= 2 && numOK / present.length >= 0.7)) && !dshape.every(Boolean)) {
+        col.type = idLike ? 'code' : 'number';
+        const bad = present.filter((k, j) => nums[j] === null);
+        if (bad.length) addC('high', 'text in a number column', `${bad.length} value(s) are not numbers in a column that is otherwise numeric.`, 'Correct the typo, or move the note elsewhere. One text cell can turn the whole column into text in a spreadsheet.', bad);
+        if (!idLike) {
+          const pairs = present.map((k, j) => [k, nums[j]]).filter((p) => p[1] !== null);
+          const xs = pairs.map((p) => p[1]);
+          const hint = (re) => re.test(lname);
+          const impossible = [];
+          const why = (k, x) => {
+            if (hint(/(^|[^a-z])age([^a-z]|$)/) && (x < 0 || x > 120)) return 'age outside 0 to 120';
+            if (hint(/(percent|pct|%)/) && (x < 0 || x > 100)) return 'percentage outside 0 to 100';
+            if (hint(/(qty|quantity|count|amount|price|salary|fee|fare|marks|score|weight|height|distance|income|cost)/) && x < 0) return 'negative value';
+            if (hint(/(^|[^a-z])year([^a-z]|$)/) && Number.isInteger(x) && (x < 1900 || x > nowYear + 1)) return 'year out of range';
+            return null;
+          };
+          pairs.forEach(([k, x]) => { const w = why(k, x); if (w) impossible.push({ k, w }); });
+          if (impossible.length) {
+            add('high', 'impossible value', name, `${impossible.length} value(s) look impossible (${[...new Set(impossible.map((x) => x.w))].join('; ')}).`, 'Check the source record. Often a typo, a unit mix-up or a placeholder such as 999.', impossible.map((x) => ({ row: rowNo[x.k], value: raw[x.k] })));
+            col.issues++; impossible.forEach((x) => flag(rowNo[x.k]));
+          }
+            const ph = pairs.filter(([k]) => /^(-?9{3,}|-99|-999)$/.test(t[k])).map((p) => p[0]);
+          if (ph.length && ph.length <= Math.max(5, N * 0.05)) addC('medium', 'looks like a placeholder number', `${ph.length} value(s) such as 999 or 9999999 are often used to mean "unknown" rather than a real amount.`, 'If it means unknown, blank it out; left in, it distorts averages.', ph);
+          const bad2 = new Set(impossible.map((x) => x.k).concat(ph));
+          if (xs.length >= 20) {
+            const med = median(xs), mad = median(xs.map((x) => Math.abs(x - med)));
+            if (mad > 0) {
+              const out = pairs.filter(([k, x]) => !bad2.has(k) && Math.abs(0.6745 * (x - med) / mad) > 6);
+              if (out.length && out.length <= Math.max(5, N * 0.02)) addC('medium', 'unusual number', `${out.length} value(s) are far from the rest (typical value ${med.toLocaleString()}, most values within ±${(mad * 4).toLocaleString()}).`, 'May be a real extreme or a typo (extra zero, wrong unit). Check against the source.', out.map((p) => p[0]));
+            }
+          }
+        }
+      } else if (dateOK / present.length >= 0.8) {
+        col.type = 'date';
+        const syntactic = present.filter((k, j) => !dshape[j]);
+        if (syntactic.length) addC('high', 'unreadable date', `${syntactic.length} value(s) are not recognisable dates.`, 'Use one format, ideally YYYY-MM-DD.', syntactic);
+        const xx = dshape.filter((s) => s && s.kind === 'xxy');
+        let dayFirst = null;
+        if (xx.some((s) => s.a > 12)) dayFirst = true; else if (xx.some((s) => s.b > 12)) dayFirst = false;
+        if (xx.length && dayFirst === null) add('medium', 'ambiguous dates', name, 'Every day/month date here has both parts 12 or less, so 03/04/2024 could be 3 April or 4 March.', 'Write dates as YYYY-MM-DD, or confirm the convention with whoever entered the data.', []), col.issues++;
+        if (xx.some((s) => s.a > 12) && xx.some((s) => s.b > 12)) {
+          const k = present.filter((kk, j) => dshape[j] && dshape[j].kind === 'xxy' && ((dshape[j].a > 12) || (dshape[j].b > 12)));
+          add('high', 'mixed date conventions', name, 'Some dates are day-first and some month-first.', 'Re-enter or convert so one convention is used throughout.', k.map((kk) => ({ row: rowNo[kk], value: raw[kk] }))); col.issues++;
+        }
+        const invalid = [], future = [];
+        present.forEach((k, j) => {
+          const s = dshape[j]; if (!s) return;
+          let y = s.y, m, d;
+          if (s.kind === 'xxy') { if (dayFirst === false) { m = s.a; d = s.b; } else { d = s.a; m = s.b; } if (dayFirst === null && d <= 12 && m <= 12) { /* ambiguous but valid either way */ } }
+          else { m = s.m; d = s.d; }
+          if (!validYMD(y, m, d)) invalid.push(k);
+          else if (/(dob|birth|joined|join|registered|created|enrol|admission|date)/.test(lname) && y > nowYear) future.push(k);
+        });
+        if (invalid.length) addC('high', 'impossible date', `${invalid.length} date(s) do not exist on the calendar (such as 31 February).`, 'Correct from the source record.', invalid);
+        if (future.length) addC('medium', 'date in the future', `${future.length} date(s) are in the future for a column that describes something that already happened.`, 'Check for a typo in the year.', future);
+        const kinds = new Set(dshape.filter(Boolean).map((s) => s.kind === 'xxy' ? 'xx' + s.sep + 'yy' : s.kind));
+        if (kinds.size > 1) {
+          const kindOf = (s) => (s.kind === 'xxy' ? 'xx' + s.sep + 'yy' : s.kind), cnt = new Map();
+          dshape.filter(Boolean).forEach((s) => cnt.set(kindOf(s), (cnt.get(kindOf(s)) || 0) + 1));
+          const major = [...cnt].sort((a, b) => b[1] - a[1])[0][0];
+          const odd = present.filter((k, j) => dshape[j] && kindOf(dshape[j]) !== major);
+          addC('medium', 'mixed date formats', `Most dates are written one way, but ${odd.length} use a different style.`, 'Standardise to YYYY-MM-DD.', odd);
+        }
+        if (/(dob|birth)/.test(lname)) {
+          const old = present.filter((k, j) => dshape[j] && nowYear - dshape[j].y > 110);
+          if (old.length) addC('high', 'implausible age', `${old.length} birth date(s) imply an age over 110.`, 'Likely a wrong century or a default date such as 01/01/1900.', old);
+        }
+      } else {
+        // text column
+        const bools = new Set(present.map((k) => t[k].toLowerCase()));
+        if (emailLike) {
+          col.type = 'email';
+          const bad = present.filter((k) => !/^[^\s@,;]+@[^\s@,;]+\.[A-Za-z]{2,}$/.test(t[k]));
+          if (bad.length) addC('medium', 'invalid email', `${bad.length} value(s) are not valid email addresses.`, 'Correct or remove them.', bad);
+        } else if (bools.size <= 2 && present.length >= 5 && [...bools].every((v) => ['yes', 'no', 'y', 'n', 'true', 'false', '0', '1', 'male', 'female', 'm', 'f'].includes(v))) {
+          col.type = 'two values';
+        } else if (col.unique <= Math.max(30, N * 0.1) && col.unique >= 2) {
+          col.type = 'category';
+          // variants that differ only by case, spacing or punctuation
+          const freq = new Map();
+          present.forEach((k) => freq.set(t[k], (freq.get(t[k]) || 0) + 1));
+          const groups = new Map();
+          for (const v of freq.keys()) { const key = normKey(v); if (!key) continue; (groups.get(key) || groups.set(key, []).get(key)).push(v); }
+          const variantCells = [], fixes = [];
+          for (const vs of groups.values()) if (vs.length > 1) {
+            vs.sort((a, b) => freq.get(b) - freq.get(a));
+            fixes.push(vs.map((v) => `"${v}" (${freq.get(v)})`).join(' / '));
+            present.forEach((k) => { if (vs.includes(t[k]) && t[k] !== vs[0]) variantCells.push(k); });
+          }
+          if (fixes.length) addC('medium', 'same value written differently', `Spelled differently by case or punctuation only: ${fixes.slice(0, 4).join('; ')}${fixes.length > 4 ? '…' : ''}.`, 'Pick one spelling for each. Counts and filters treat them as different categories.', variantCells);
+          // near-duplicate spellings (possible typos); never flags values that differ only in digits (Ward 1 vs Ward 2)
+          const reps = [...groups.values()].map((vs) => vs[0]).sort((a, b) => freq.get(b) - freq.get(a)).slice(0, 300);
+          const typoCells = [], typoNotes = [];
+          for (let a = 0; a < reps.length; a++) for (let b = a + 1; b < reps.length; b++) {
+            const big = reps[a], small = reps[b];
+            if (freq.get(small) * 5 > freq.get(big)) continue; // both common: probably two real categories
+            if (stripDigits(big) === stripDigits(small)) continue;
+            const nb = normKey(big), ns = normKey(small), L = Math.min(nb.length, ns.length);
+            const maxd = L >= 9 ? 2 : L >= 5 ? 1 : 0;
+            if (maxd && lev(nb, ns, maxd) <= maxd) { typoNotes.push(`"${small}" (${freq.get(small)}) may mean "${big}" (${freq.get(big)})`); present.forEach((k) => { if (t[k] === small) typoCells.push(k); }); }
+          }
+          if (typoCells.length) addC('medium', 'possible typo', `${typoNotes.slice(0, 4).join('; ')}${typoNotes.length > 4 ? '…' : ''}.`, 'Check each against the source and correct. Rare near-copies of a common value are often typos, but not always.', typoCells);
+        }
+      }
+      // placeholder-like constant
+      if (present.length > 1 && col.unique === 1 && N >= 5) addC('low', 'constant column', `Every value is "${t[present[0]]}".`, 'A column that never varies carries no information for analysis.', []);
+      // duplicate keys
+      if (keyLike && !phoneLike && present.length > 1) {
+        const m = new Map(); present.forEach((k) => (m.get(t[k]) || m.set(t[k], []).get(t[k])).push(k));
+        const dups = []; for (const ks of m.values()) if (ks.length > 1) ks.slice(1).forEach((k) => { if (!dupRowSet.has(rowNo[k])) dups.push(k); });
+        if (dups.length) addC('high', 'duplicate ID', `${dups.length} value(s) repeat an ID that appears earlier (and are not whole-row copies).`, 'An ID column should be unique. Check whether two different records share an ID, or one record is entered twice.', dups);
+      }
+      if (/(aadhaar|aadhar)/.test(lname) || /^\d{12}$/.test(t[present[0]] || '') && idLike) add('info', 'personal data', name, 'This column looks like it holds a national ID number.', 'Keep this file private; remove the column before sharing. This tool does not upload your data.', []);
+      if (emailLike || phoneLike) add('info', 'personal data', name, `This column holds contact details (${emailLike ? 'email' : 'phone'}).`, 'Keep the file private; remove or mask the column before sharing. This tool does not upload your data.', []);
+      columns.push(col);
+    }
+
+    const affected = [...rowFlags.keys()].length;
+    const bySev = { high: 0, medium: 0, low: 0, info: 0 };
+    issues.forEach((i) => bySev[i.sev]++);
+    const order = { high: 0, medium: 1, low: 2, info: 3 };
+    issues.sort((a, b) => order[a.sev] - order[b.sev] || b.count - a.count);
+    const summary = { rows: nrow, cols: ncol, delim, bySev, affectedRows: affected, affectedShare: nrow ? affected / nrow : 0 };
+    return { issues, columns, summary };
+  }
+
+  function plainSummary(r, fileName) {
+    if (r.empty) return 'The file is empty.';
+    const s = r.summary, hi = r.issues.filter((i) => i.sev === 'high'), me = r.issues.filter((i) => i.sev === 'medium');
+    const lines = [`Data-quality check${fileName ? ' of ' + fileName : ''}: ${s.rows.toLocaleString()} rows, ${s.cols} columns.`];
+    lines.push(hi.length || me.length ? `${(s.affectedShare * 100).toFixed(1)}% of rows (${s.affectedRows.toLocaleString()}) have at least one high or medium flag.` : 'No high or medium flags were found.');
+    if (hi.length) { lines.push('', 'Fix first (very likely errors):'); hi.forEach((i) => lines.push(`- ${i.col ? i.col + ': ' : ''}${i.type}. ${i.msg}`)); }
+    if (me.length) { lines.push('', 'Worth a look:'); me.forEach((i) => lines.push(`- ${i.col ? i.col + ': ' : ''}${i.type}. ${i.msg}`)); }
+    lines.push('', 'These are hints for a person to judge: the checker finds inconsistency, not truth.');
+    return lines.join('\n');
+  }
+
+  function issuesCSV(r) {
+    const q = (v) => '"' + String(v === undefined ? '' : v).replace(/"/g, '""') + '"';
+    const out = [['severity', 'issue', 'column', 'row', 'value', 'what to do'].map(q).join(',')];
+    for (const i of r.issues) {
+      if (!i.cells.length) out.push([i.sev, i.type, i.col || '', '', i.msg, i.fix].map(q).join(','));
+      else for (const c of i.cells) out.push([i.sev, i.type, i.col || '', c.row, c.value, i.fix].map(q).join(','));
+    }
+    return out.join('\r\n');
+  }
+
+  /* ---------------- synthetic sample (clearly not real people) ---------------- */
+  function sampleCSV() {
+    let seed = 20240607;
+    const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const pick = (a) => a[Math.floor(rnd() * a.length)];
+    const first = ['Asha', 'Ravi', 'Meena', 'Imran', 'Sunita', 'Karan', 'Fatima', 'Deepak', 'Lakshmi', 'Arjun', 'Pooja', 'Vikram'];
+    const last = ['Sharma', 'Verma', 'Khan', 'Patel', 'Singh', 'Nair', 'Das', 'Rao'];
+    const cities = ['Delhi', 'Noida', 'Ghaziabad', 'Gurugram', 'Faridabad'];
+    const rows = [['beneficiary_id', 'name', 'age', 'gender', 'city', 'mobile', 'email', 'registered_on', 'monthly_income']];
+    for (let i = 1; i <= 120; i++) {
+      const f = pick(first), l = pick(last);
+      const d = 1 + Math.floor(rnd() * 28), m = 1 + Math.floor(rnd() * 12);
+      rows.push([`B${String(1000 + i)}`, `${f} ${l}`, String(18 + Math.floor(rnd() * 60)), pick(['Male', 'Female']), pick(cities),
+        `9${String(Math.floor(rnd() * 1e9)).padStart(9, '0')}`, `${f.toLowerCase()}.${l.toLowerCase()}${i}@example.org`,
+        `2024-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, String(8000 + Math.floor(rnd() * 22000))]);
+    }
+    // seeded defects (row numbers are spreadsheet rows: data row i is row i+1)
+    rows[5][2] = '250'; rows[9][2] = 'forty'; rows[14][2] = '-3';
+    rows[20][4] = 'delhi'; rows[21][4] = 'Delhi '; rows[30][4] = 'Ghazibad'; rows[40][4] = 'Noida.';
+    rows[33][5] = '98765'; rows[50][5] = 'N/A'; rows[60][5] = '12345678901';
+    rows[25][6] = 'asha.sharma_at_example'; rows[70][6] = '';
+    rows[44][7] = '2024-02-31'; rows[45][7] = '15/03/2024'; rows[80][7] = '2031-01-05';
+    rows[55][8] = '9999999'; rows[56][8] = '';
+    rows[90][0] = rows[91][0]; // duplicate ID
+    rows[100] = rows[101].slice(); // exact duplicate row
+    rows[110] = rows[110].slice(0, 5); // short row
+    return rows.map((r) => r.map((v) => (/[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v)).join(',')).join('\n');
+  }
+
+  return { analyze, parseCSV, plainSummary, issuesCSV, sampleCSV };
+});

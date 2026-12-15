@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'">
+<title>Spreadsheet data-quality checker: private, in your browser</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#14181f;--mute:#5b6472;--line:#e3e6eb;--accent:#2563eb;--accent-soft:#dbe6fd;--hi:#b91c1c;--hi-bg:#fee2e2;--me:#b45309;--me-bg:#fef3c7;--lo:#475569;--lo-bg:#e2e8f0;--ok:#0f766e}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1318;--card:#171c23;--ink:#e8ebf0;--mute:#9aa4b2;--line:#28303a;--accent:#6ea0ff;--accent-soft:#1d2b4a;--hi:#fca5a5;--hi-bg:#3b1517;--me:#fcd34d;--me-bg:#3a2a0a;--lo:#cbd5e1;--lo-bg:#263040;--ok:#2dd4bf}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:28px 18px 56px}
+h1{font-size:27px;margin:0 0 6px;letter-spacing:-.01em}
+.sub{color:var(--mute);margin:0 0 14px;max-width:68ch}
+.priv{display:inline-block;background:var(--accent-soft);color:var(--ink);border-radius:999px;padding:4px 12px;font-size:13px;margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:12px;min-width:0}
+.drop{border:2px dashed var(--line);text-align:center;padding:30px 16px;cursor:pointer;transition:border-color .15s,background .15s}
+.drop:hover,.drop.over,.drop:focus-within{border-color:var(--accent);background:var(--accent-soft)}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.drop b{font-size:17px}
+.drop small{display:block;color:var(--mute);margin-top:4px}
+button,.btn{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:7px 14px;border-radius:8px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button:focus-visible,.drop:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0 0}
+details.paste summary{cursor:pointer;color:var(--accent);font-size:14px;margin-top:10px}
+textarea{width:100%;min-height:110px;margin-top:8px;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--card);color:var(--ink);font:13px ui-monospace,Menlo,Consolas,monospace}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+.kpi{margin:0}
+.kpi .v{font-size:26px;font-weight:650;letter-spacing:-.02em}
+.kpi .l{color:var(--mute);font-size:13px}
+.pill{display:inline-block;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:600;margin-right:6px}
+.high{background:var(--hi-bg);color:var(--hi)}.medium{background:var(--me-bg);color:var(--me)}.low,.info{background:var(--lo-bg);color:var(--lo)}
+h2{font-size:16px;margin:18px 0 8px}
+details.iss{border:1px solid var(--line);border-radius:10px;background:var(--card);margin-bottom:8px}
+details.iss summary{cursor:pointer;padding:10px 14px;list-style:none;display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}
+details.iss summary::-webkit-details-marker{display:none}
+details.iss summary::before{content:"▸";color:var(--mute)}
+details.iss[open] summary::before{content:"▾"}
+.iss .body{padding:0 14px 12px}
+.iss .body p{margin:4px 0}
+.fix{color:var(--ok)}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-weight:600}
+td.val{font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-all}
+.scroll{overflow-x:auto}
+pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;margin:8px 0 0}
+.mute{color:var(--mute);font-size:13px}
+.foot{color:var(--mute);font-size:13px;margin-top:22px}
+#out[hidden]{display:none}
+.err{color:var(--hi)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Spreadsheet data-quality checker</h1>
+  <p class="sub">Drop in a CSV and get a plain-language list of what looks wrong: duplicates, gaps, typos, impossible values, inconsistent dates. Made for small organisations that run on messy spreadsheets and have no analyst.</p>
+  <span class="priv">Private: your file never leaves your computer. This page makes no network requests.</span>
+
+  <label class="card drop" id="drop" for="file">
+    <input type="file" id="file" accept=".csv,.tsv,.txt,text/csv,text/plain">
+    <b>Drop a CSV file here, or click to choose one</b>
+    <small>Using Excel? Choose File, Save As, then "CSV UTF-8". Files up to about 50 MB work.</small>
+  </label>
+  <div class="row">
+    <button id="sample" type="button">Try it on a made-up sample</button>
+    <span class="mute">The sample is synthetic and has defects planted on purpose.</span>
+  </div>
+  <details class="paste"><summary>Or paste data</summary><textarea id="paste" placeholder="id,name,age&#10;1,Asha,34&#10;..." aria-label="Paste CSV data"></textarea><div class="row"><button id="go" type="button" class="primary">Check pasted data</button></div></details>
+  <p class="err" id="err" role="alert"></p>
+
+  <div id="out" hidden>
+    <h2 id="fname"></h2>
+    <div class="kpis" id="kpis"></div>
+    <div class="card">
+      <b>Summary you can copy into an email or report</b>
+      <pre class="sum" id="sum"></pre>
+      <div class="row"><button id="copy" type="button">Copy summary</button><button id="dl" type="button" class="primary">Download full list of problems (CSV)</button><span class="mute" id="copied"></span></div>
+    </div>
+    <div id="issues"></div>
+    <h2>Column by column</h2>
+    <div class="card scroll"><table id="cols"></table></div>
+  </div>
+
+  <p class="foot">How to read this: <span class="pill high">high</span> very likely an error, <span class="pill medium">medium</span> worth a look, <span class="pill low">low</span> tidy-up. The checker finds inconsistency, not truth: it cannot know your real values, so each flag is a hint for a person to judge. Phone checks assume 10-digit Indian mobile numbers; ignore them for other countries. Nothing here changes your file.</p>
+</div>
+
+<script>
+/*CHECKER*/
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let last = null, lastName = '';
+
+  function show(text, name) {
+    $('err').textContent = '';
+    let r;
+    try { r = DQ.analyze(text); } catch (e) { $('err').textContent = 'Could not read this file: ' + e.message; return; }
+    if (r.empty || !r.summary.rows) { $('err').textContent = 'No data rows found. Check that the first row has column names.'; $('out').hidden = true; return; }
+    last = r; lastName = name || 'your data';
+    const s = r.summary, sev = s.bySev;
+    $('out').hidden = false;
+    $('fname').textContent = lastName;
+    $('kpis').innerHTML = [
+      [s.rows.toLocaleString(), 'rows'], [s.cols, 'columns'],
+      [(s.affectedShare * 100).toFixed(1) + '%', 'rows with a high or medium flag'],
+      [sev.high, 'high-severity problems'], [sev.medium, 'worth-a-look problems'],
+    ].map((k) => `<div class="card kpi"><div class="v">${k[0]}</div><div class="l">${k[1]}</div></div>`).join('');
+    $('sum').textContent = DQ.plainSummary(r, name);
+    const groups = { high: 'Fix first: very likely errors', medium: 'Worth a look', low: 'Tidy-ups', info: 'Notes' };
+    let h = '';
+    for (const k of ['high', 'medium', 'low', 'info']) {
+      const list = r.issues.filter((i) => i.sev === k);
+      if (!list.length) continue;
+      h += `<h2>${groups[k]} (${list.length})</h2>`;
+      list.forEach((i, n) => {
+        const ex = i.cells.slice(0, 10);
+        h += `<details class="iss"${k === 'high' && n < 3 ? ' open' : ''}><summary><span class="pill ${k}">${k}</span><b>${esc(i.type)}</b>${i.col ? ' in <b>' + esc(i.col) + '</b>' : ''}${i.cells.length ? ' <span class="mute">· ' + i.count.toLocaleString() + ' cell' + (i.count === 1 ? '' : 's') + '</span>' : ''}</summary><div class="body"><p>${esc(i.msg)}</p><p class="fix">What to do: ${esc(i.fix)}</p>` +
+          (ex.length ? `<div class="scroll"><table><tr><th>Spreadsheet row</th><th>Value</th></tr>${ex.map((e) => `<tr><td>${e.row}</td><td class="val">${esc(e.value)}</td></tr>`).join('')}</table></div>` + (i.count > ex.length ? `<p class="mute">First ${ex.length} of ${i.count.toLocaleString()} shown. The download has the full list.</p>` : '') : '') +
+          '</div></details>';
+      });
+    }
+    if (!r.issues.length) h = '<div class="card"><b>Nothing flagged.</b> That does not prove the data is right, only that it is internally consistent on these checks.</div>';
+    $('issues').innerHTML = h;
+    $('cols').innerHTML = '<tr><th>Column</th><th>Looks like</th><th>Missing</th><th>Different values</th><th>Flags</th></tr>' +
+      r.columns.map((c) => `<tr><td>${esc(c.name)}</td><td>${esc(c.type)}</td><td>${c.n ? (100 * c.missing / c.n).toFixed(1) + '%' : '-'}</td><td>${c.unique.toLocaleString()}</td><td>${c.issues || ''}</td></tr>`).join('');
+    $('out').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function readFile(f) {
+    if (!f) return;
+    if (f.size > 60 * 1024 * 1024) { $('err').textContent = 'That file is over 60 MB. Try a smaller extract.'; return; }
+    if (/\.(xlsx|xls)$/i.test(f.name)) { $('err').textContent = 'This is an Excel file. In Excel choose File, Save As, "CSV UTF-8", then drop the CSV here.'; return; }
+    const rd = new FileReader();
+    rd.onload = () => show(String(rd.result), f.name);
+    rd.onerror = () => { $('err').textContent = 'Could not read that file.'; };
+    rd.readAsText(f);
+  }
+  $('file').addEventListener('change', (e) => readFile(e.target.files[0]));
+  const drop = $('drop');
+  ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', (e) => readFile(e.dataTransfer.files[0]));
+  $('sample').addEventListener('click', () => show(DQ.sampleCSV(), 'sample_beneficiaries.csv (made-up data)'));
+  $('go').addEventListener('click', () => show($('paste').value, 'pasted data'));
+  $('copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('sum').textContent); $('copied').textContent = 'Copied.'; }
+    catch (e) { const r = document.createRange(); r.selectNodeContents($('sum')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); $('copied').textContent = 'Selected: press Ctrl+C.'; }
+  });
+  $('dl').addEventListener('click', () => {
+    if (!last) return;
+    const blob = new Blob(['﻿' + DQ.issuesCSV(last)], { type: 'text/csv' }), a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'data_quality_problems.csv'; document.body.appendChild(a); a.click(); a.remove();
+  });
+})();
+</script>
+</body>
+</html>
