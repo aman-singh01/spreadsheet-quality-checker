@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.2.1
+- New look: warmer palette, serif headings, soft gradient background, severity-coloured finding cards, upload icon, light and dark themes, print styles. Only fonts already on the device are used, so the page still makes no network requests. All text and controls meet WCAG AA contrast.
+
 ## 1.2.0
 - Your own rules: plain-words checks (ranges, allowed values, unique, required, email, date, length, pattern, date order between columns), in English and Hindi, with Excel row numbers and clear messages for rules that cannot be used.
 

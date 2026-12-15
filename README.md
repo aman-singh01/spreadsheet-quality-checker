@@ -1,5 +1,11 @@
 # Spreadsheet data-quality checker
 
+![The checker on a made-up sample, English, light theme](docs/screenshots/results-en-light.png)
+
+![The same result in Hindi, dark theme](docs/screenshots/results-hi-dark.png)
+
+*Screenshots use the built-in synthetic sample, not real data.*
+
 A single web page that checks a spreadsheet (Excel `.xlsx` or CSV) and lists, in plain language, what looks wrong: duplicates, gaps, typos, impossible values, inconsistent dates. It can also give you a tidied copy with only the safe fixes applied. It is meant for small organisations (NGOs, schools, clinics, volunteer groups) that run on messy spreadsheets and have no analyst.
 
 **Your data stays on your computer.** The page has no server and makes no network requests: the file is read in the browser, and a Content-Security-Policy in the page blocks any connection. It also works offline once saved.
