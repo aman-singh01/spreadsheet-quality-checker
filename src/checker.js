@@ -142,7 +142,15 @@
       if (seenRow.has(k)) dupRows.push({ row: i + 2, value: `same as row ${seenRow.get(k)}` });
       else seenRow.set(k, i + 2);
     }
-    if (dupRows.length) add('high', 'duplicate rows', null, `${dupRows.length} row(s) are exact copies of an earlier row.`, 'Check whether they are the same record entered twice (then remove) or genuinely repeated events.', dupRows);
+    const KEY_RE = /(^|[^a-z])id([^a-z]|$)|(uid|aadhaar|aadhar|serial|reference|ref[ _]?(no|number)|(student|patient|employee|member|beneficiary|household|customer|case|roll)[ _]*(no|number|id))/;
+    const dupRowIdx = new Set(dupRows.map((x) => x.row - 2));
+    let hasUniqueKey = false;
+    header.forEach((h, c) => {
+      if (!KEY_RE.test(h.toLowerCase())) return;
+      const v = keep.filter((i) => !dupRowIdx.has(i)).map((i) => (data[i][c] || '').trim()).filter(Boolean); // distinct records only
+      if (v.length > 1 && new Set(v).size / v.length >= 0.95) hasUniqueKey = true;
+    });
+    if (dupRows.length) add(hasUniqueKey ? 'high' : 'medium', 'duplicate rows', null, `${dupRows.length} row(s) are exact copies of an earlier row.`, hasUniqueKey ? 'Check whether they are the same record entered twice (then remove) or genuinely repeated events.' : 'This table has no unique ID, so these may be genuine repeats (for example two identical purchases) or double entry. Check a few against the source.', dupRows);
 
     ragged.forEach((x) => flag(x.row));
     dupRows.forEach((x) => flag(x.row));
@@ -160,18 +168,18 @@
         else if (MISSING.has(v.toLowerCase())) token.push(k);
         else present.push(k);
       });
-      const col = { name, type: 'text', n: N, missing: blank.length + token.length, unique: 0, issues: 0 };
+      const col = { name, type: 'text', n: N, missing: blank.length + token.length, blank: blank.length, unique: 0, issues: 0, canon: null };
       const addC = (sev, type, msg, fix, ks, valFn) => {
         add(sev, type, name, msg, fix, ks.map((k) => ({ row: rowNo[k], value: valFn ? valFn(k) : raw[k] })));
         col.issues++;
-        if (sev === 'high' || sev === 'medium') ks.forEach((k) => flag(rowNo[k]));
+        if ((sev === 'high' || sev === 'medium') && type !== 'blank values') ks.forEach((k) => flag(rowNo[k]));
       };
       col.unique = new Set(present.map((k) => t[k])).size;
 
       // missing
       if (N && present.length === 0) addC('high', 'empty column', 'Every value in this column is blank or a placeholder.', 'Drop the column or find the missing data.', [], null);
       else {
-        if (blank.length) { const share = blank.length / N; addC(share > 0.2 ? 'high' : share > 0.05 ? 'medium' : 'low', 'blank values', `${blank.length} of ${N} (${(share * 100).toFixed(1)}%) are blank.`, share > 0.05 ? 'Decide whether blank means "unknown", "not applicable" or "forgot to enter", and record that consistently. Large gaps can bias any average.' : 'Fill in if the true value is known.', blank, () => '(blank)'); }
+        if (blank.length) { const share = blank.length / N; addC(share > 0.05 ? 'medium' : 'low', 'blank values', `${blank.length} of ${N} (${(share * 100).toFixed(1)}%) are blank${share > 0.5 ? ': this column is mostly empty' : ''}.`, share > 0.5 ? 'A mostly empty column may only apply to some records (that can be fine) or may not be collected at all. Confirm which, and keep it out of averages if it is not reliable.' : share > 0.05 ? 'Decide whether blank means "unknown", "not applicable" or "forgot to enter", and record that consistently. Large gaps can bias any average.' : 'Fill in if the true value is known.', blank, () => '(blank)'); }
         if (token.length) addC('medium', 'placeholder for missing', `${token.length} value(s) are placeholders such as N/A, none, "-" or unknown.`, 'Use one consistent way to mark missing data, ideally an empty cell, so tools do not read "N/A" as a real value.', token);
       }
       // whitespace
@@ -185,14 +193,24 @@
       const dshape = present.map((k) => dateShape(t[k]));
       const dateOK = dshape.filter(Boolean).length;
       const idLike = /(^|[^a-z])(id|no|number|code|aadhaar|aadhar|pan|ref|pin|pincode|zip|phone|mobile|contact)([^a-z]|$)/.test(lname) || /(_id|id$)/.test(lname);
-      const phoneLike = /(phone|mobile|contact|cell|tel)/.test(lname);
-      const keyLike = /(^|[^a-z])id([^a-z]|$)|(uid|aadhaar|aadhar|serial|reference|ref[ _]?(no|number)|(student|patient|employee|member|beneficiary|household|customer|case|roll)[ _]*(no|number|id))/.test(lname);
+      const digitish = present.filter((k) => (t[k].match(/\d/g) || []).length >= 7 && !/[A-Za-z]{3,}/.test(t[k])).length;
+      const phoneLike = /(phone|mobile|contact|cell|tel|whatsapp)/.test(lname) && present.length > 0 && digitish / present.length >= 0.5;
+      const keyLike = KEY_RE.test(lname);
       const emailLike = /e-?mail/.test(lname) || present.filter((k) => t[k].includes('@')).length / present.length > 0.6;
 
-      if (phoneLike) {
+      const geo = /^(lat|latitude)$/.test(lname) ? 90 : /^(lon|lng|long|longitude)$/.test(lname) ? 180 : 0;
+      if (geo && numOK / present.length >= 0.9) {
+        col.type = 'coordinate';
+        const bad = present.filter((k, j) => nums[j] !== null && Math.abs(nums[j]) > geo);
+        if (bad.length) addC('high', 'impossible coordinate', `${bad.length} value(s) outside the valid range of ±${geo}.`, 'Latitude and longitude may be swapped or mistyped.', bad);
+        const zero = present.filter((k, j) => nums[j] === 0);
+        if (zero.length) addC('medium', 'coordinate is exactly 0', `${zero.length} value(s) are exactly 0, which is usually a default for "no location".`, 'Blank them out if the location is unknown.', zero);
+        const bt = present.filter((k, j) => nums[j] === null);
+        if (bt.length) addC('high', 'text in a number column', `${bt.length} value(s) are not numbers.`, 'Correct the typo.', bt);
+      } else if (phoneLike) {
         col.type = 'phone';
         const bad = present.filter((k) => !/^[6-9]\d{9}$/.test(phoneDigits(t[k])));
-        if (bad.length) addC('medium', 'phone number looks wrong', `${bad.length} number(s) are not a 10-digit Indian mobile number (after removing +91 or 0).`, 'Check for missing digits. Ignore this flag if the data is not from India.', bad);
+        if (bad.length) addC('medium', 'phone number looks wrong', `${bad.length} number(s) are not a 10-digit Indian mobile number (after removing +91 or 0).`, 'Common causes: a missing or extra digit, a landline (starts 0 to 5), or two numbers typed in one cell. Ignore this flag if the data is not from India.', bad);
       } else if ((numOK / present.length >= 0.9 || (numOK >= 3 && present.length - numOK <= 2 && numOK / present.length >= 0.7)) && !dshape.every(Boolean)) {
         col.type = idLike ? 'code' : 'number';
         const bad = present.filter((k, j) => nums[j] === null);
@@ -280,6 +298,7 @@
           for (const vs of groups.values()) if (vs.length > 1) {
             vs.sort((a, b) => freq.get(b) - freq.get(a));
             fixes.push(vs.map((v) => `"${v}" (${freq.get(v)})`).join(' / '));
+            col.canon = col.canon || {}; vs.slice(1).forEach((v) => { col.canon[v] = vs[0]; });
             present.forEach((k) => { if (vs.includes(t[k]) && t[k] !== vs[0]) variantCells.push(k); });
           }
           if (fixes.length) addC('medium', 'same value written differently', `Spelled differently by case or punctuation only: ${fixes.slice(0, 4).join('; ')}${fixes.length > 4 ? '…' : ''}.`, 'Pick one spelling for each. Counts and filters treat them as different categories.', variantCells);
@@ -291,7 +310,7 @@
             if (freq.get(small) * 5 > freq.get(big)) continue; // both common: probably two real categories
             if (stripDigits(big) === stripDigits(small)) continue;
             const nb = normKey(big), ns = normKey(small), L = Math.min(nb.length, ns.length);
-            const maxd = L >= 9 ? 2 : L >= 5 ? 1 : 0;
+            const maxd = L >= 11 ? 2 : L >= 7 ? 1 : 0;
             if (maxd && lev(nb, ns, maxd) <= maxd) { typoNotes.push(`"${small}" (${freq.get(small)}) may mean "${big}" (${freq.get(big)})`); present.forEach((k) => { if (t[k] === small) typoCells.push(k); }); }
           }
           if (typoCells.length) addC('medium', 'possible typo', `${typoNotes.slice(0, 4).join('; ')}${typoNotes.length > 4 ? '…' : ''}.`, 'Check each against the source and correct. Rare near-copies of a common value are often typos, but not always.', typoCells);
@@ -303,7 +322,8 @@
       if (keyLike && !phoneLike && present.length > 1) {
         const m = new Map(); present.forEach((k) => (m.get(t[k]) || m.set(t[k], []).get(t[k])).push(k));
         const dups = []; for (const ks of m.values()) if (ks.length > 1) ks.slice(1).forEach((k) => { if (!dupRowSet.has(rowNo[k])) dups.push(k); });
-        if (dups.length) addC('high', 'duplicate ID', `${dups.length} value(s) repeat an ID that appears earlier (and are not whole-row copies).`, 'An ID column should be unique. Check whether two different records share an ID, or one record is entered twice.', dups);
+        if (dups.length > present.length * 0.2) add('info', 'ID repeats in most rows', name, `${(100 * dups.length / present.length).toFixed(0)}% of rows repeat an earlier value, so this looks like a grouping key (one ID, many rows), not a unique ID.`, 'No action needed if each ID is meant to have several rows.', []);
+        else if (dups.length) addC('high', 'duplicate ID', `${dups.length} value(s) repeat an ID that appears earlier (and are not whole-row copies).`, 'An ID column should be unique. Check whether two different records share an ID, or one record is entered twice.', dups);
       }
       if (/(aadhaar|aadhar)/.test(lname) || /^\d{12}$/.test(t[present[0]] || '') && idLike) add('info', 'personal data', name, 'This column looks like it holds a national ID number.', 'Keep this file private; remove the column before sharing. This tool does not upload your data.', []);
       if (emailLike || phoneLike) add('info', 'personal data', name, `This column holds contact details (${emailLike ? 'email' : 'phone'}).`, 'Keep the file private; remove or mask the column before sharing. This tool does not upload your data.', []);
@@ -315,7 +335,8 @@
     issues.forEach((i) => bySev[i.sev]++);
     const order = { high: 0, medium: 1, low: 2, info: 3 };
     issues.sort((a, b) => order[a.sev] - order[b.sev] || b.count - a.count);
-    const summary = { rows: nrow, cols: ncol, delim, bySev, affectedRows: affected, affectedShare: nrow ? affected / nrow : 0 };
+    const cellsTotal = columns.reduce((a, c) => a + c.n, 0), cellsBlank = columns.reduce((a, c) => a + c.blank, 0);
+    const summary = { rows: nrow, cols: ncol, delim, bySev, affectedRows: affected, affectedShare: nrow ? affected / nrow : 0, blankShare: cellsTotal ? cellsBlank / cellsTotal : 0 };
     return { issues, columns, summary };
   }
 
@@ -323,7 +344,7 @@
     if (r.empty) return 'The file is empty.';
     const s = r.summary, hi = r.issues.filter((i) => i.sev === 'high'), me = r.issues.filter((i) => i.sev === 'medium');
     const lines = [`Data-quality check${fileName ? ' of ' + fileName : ''}: ${s.rows.toLocaleString()} rows, ${s.cols} columns.`];
-    lines.push(hi.length || me.length ? `${(s.affectedShare * 100).toFixed(1)}% of rows (${s.affectedRows.toLocaleString()}) have at least one high or medium flag.` : 'No high or medium flags were found.');
+    lines.push(s.affectedRows ? `${(s.affectedShare * 100).toFixed(1)}% of rows (${s.affectedRows.toLocaleString()}) have at least one record-level problem flagged high or medium (blank cells are counted separately: ${(s.blankShare * 100).toFixed(1)}% of all cells are blank).` : `No record-level problems flagged high or medium. ${(s.blankShare * 100).toFixed(1)}% of all cells are blank.`);
     if (hi.length) { lines.push('', 'Fix first (very likely errors):'); hi.forEach((i) => lines.push(`- ${i.col ? i.col + ': ' : ''}${i.type}. ${i.msg}`)); }
     if (me.length) { lines.push('', 'Worth a look:'); me.forEach((i) => lines.push(`- ${i.col ? i.col + ': ' : ''}${i.type}. ${i.msg}`)); }
     lines.push('', 'These are hints for a person to judge: the checker finds inconsistency, not truth.');
@@ -338,6 +359,41 @@
       else for (const c of i.cells) out.push([i.sev, i.type, i.col || '', c.row, c.value, i.fix].map(q).join(','));
     }
     return out.join('\r\n');
+  }
+
+  /* ---------------- safe clean-up: only changes that cannot alter meaning, each one logged ---------------- */
+  function csvLine(cells, delim) {
+    return cells.map((v) => (v.includes(delim) || /["\n\r]/.test(v) || /^\s|\s$/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v)).join(delim);
+  }
+  function clean(text, o = {}) {
+    const opt = Object.assign({ trim: true, placeholders: true, variants: true, duplicates: false }, o);
+    const r = analyze(text), { rows, delim } = parseCSV(text);
+    if (!rows.length) return { csv: '', log: [], rowsIn: 0, rowsOut: 0, cellsChanged: 0 };
+    const header = rows[0], out = [csvLine(header, delim)], log = [], seen = new Set();
+    let rowsRemoved = 0;
+    for (let i = 1; i < rows.length; i++) {
+      const row = rows[i].slice();
+      if (opt.trim && row.every((c) => c.trim() === '')) { rowsRemoved++; log.push({ row: i + 1, col: '', from: '(blank row)', to: '(removed)', why: 'blank row removed' }); continue; }
+      for (let c = 0; c < row.length; c++) {
+        const v = row[c]; let nv = v; const why = [];
+        if (opt.trim) { const t = nv.trim().replace(/[ \t]{2,}/g, ' '); if (t !== nv) { nv = t; why.push('spaces trimmed'); } }
+        if (opt.placeholders && nv.trim() !== '' && MISSING.has(nv.trim().toLowerCase())) { nv = ''; why.push('placeholder emptied'); }
+        const canon = r.columns[c] && r.columns[c].canon;
+        if (opt.variants && canon && canon[nv.trim()] !== undefined) { nv = canon[nv.trim()]; why.push('spelling unified'); }
+        if (nv !== v) { row[c] = nv; log.push({ row: i + 1, col: header[c] || '', from: v, to: nv, why: why.join(', ') }); }
+      }
+      if (opt.duplicates) {
+        const k = row.map((c) => c.trim()).join('\u0001');
+        if (seen.has(k)) { rowsRemoved++; log.push({ row: i + 1, col: '', from: '(whole row)', to: '(removed)', why: 'exact duplicate removed' }); continue; }
+        seen.add(k);
+      }
+      out.push(csvLine(row, delim));
+    }
+    return { csv: out.join('\r\n') + '\r\n', log, rowsIn: rows.length - 1, rowsOut: out.length - 1, rowsRemoved, cellsChanged: log.filter((l) => l.col !== '').length };
+  }
+  function logCSV(log) {
+    const q = (v) => '"' + String(v).replace(/"/g, '""') + '"';
+    return [['spreadsheet row', 'column', 'was', 'now', 'why'].map(q).join(',')].concat(log.map((l) => [l.row, l.col, l.from, l.to, l.why].map(q).join(','))).join('\r\n');
   }
 
   /* ---------------- synthetic sample (clearly not real people) ---------------- */
@@ -369,5 +425,5 @@
     return rows.map((r) => r.map((v) => (/[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v)).join(',')).join('\n');
   }
 
-  return { analyze, parseCSV, plainSummary, issuesCSV, sampleCSV };
+  return { analyze, parseCSV, plainSummary, issuesCSV, sampleCSV, clean, logCSV };
 });

@@ -113,3 +113,78 @@ test('handles 100,000 rows in a few seconds', () => {
   assert.strictEqual(r.summary.rows, 100000);
   assert.ok(Date.now() - t0 < 8000, 'took ' + (Date.now() - t0) + ' ms');
 });
+
+/* ---- fixes driven by testing on real public data (Indian open-data CSVs, Titanic) ---- */
+test('a long-format table (one ID, many rows) is not accused of duplicate IDs; blank cells do not count as bad rows', () => {
+  const rows = ['ID,Key,Value'];
+  for (let id = 1; id <= 40; id++) for (let k = 0; k < 5; k++) rows.push(`${id},item${k},${id * 10 + k}`);
+  const r = DQ.analyze(rows.join('\n'));
+  assert.ok(!find(r, 'duplicate ID'));
+  assert.ok(find(r, 'ID repeats in most rows', 'ID'));
+  const sparse = ['a,b'];
+  for (let i = 0; i < 100; i++) sparse.push(`${i},${i % 10 === 0 ? 'x' : ''}`);
+  const s = DQ.analyze(sparse.join('\n'));
+  assert.strictEqual(s.summary.affectedRows, 0);
+  assert.ok(find(s, 'blank values', 'b') && find(s, 'blank values', 'b').sev === 'medium');
+});
+
+test('a "contact" column that holds names is not checked as a phone number', () => {
+  const rows = ['contact,mobile'];
+  for (let i = 0; i < 20; i++) rows.push(`Dr Person ${String.fromCharCode(65 + i)},9${String(100000000 + i)}`);
+  const r = DQ.analyze(rows.join('\n'));
+  assert.ok(!find(r, 'phone number looks wrong', 'contact'));
+  assert.ok(!find(r, 'phone number looks wrong', 'mobile'));
+});
+
+test('exact duplicate rows are only "high" when the table has a unique ID', () => {
+  const withId = DQ.analyze('id,x\n1,a\n2,b\n3,c\n4,d\n4,d\n');
+  assert.strictEqual(find(withId, 'duplicate rows').sev, 'high');
+  const noId = DQ.analyze('x,y\na,1\nb,2\nc,3\nc,3\n');
+  assert.strictEqual(find(noId, 'duplicate rows').sev, 'medium');
+});
+
+test('latitude and longitude outside their valid range, or exactly 0, are flagged', () => {
+  const r = DQ.analyze('lat,lon\n28.6,77.2\n19.0,72.8\n91.5,77.0\n12.9,77.6\n0,0\n');
+  assert.deepStrictEqual(rowsOf(find(r, 'impossible coordinate', 'lat')), [4]);
+  assert.deepStrictEqual(rowsOf(find(r, 'coordinate is exactly 0', 'lat')), [6]);
+});
+
+test('similar short names (Kannur / Kanpur) are not offered as typos', () => {
+  const rows = ['c'];
+  for (let i = 0; i < 80; i++) rows.push('Kanpur');
+  rows.push('Kannur');
+  assert.ok(!find(DQ.analyze(rows.join('\n')), 'possible typo'));
+});
+
+/* ---- safe clean-up ---- */
+test('clean: trims, empties placeholders, unifies spellings, keeps everything else, logs every change', () => {
+  const src = 'id,city,note\n1,Delhi,ok\n2,delhi ,N/A\n3,Delhi,  two  spaces \n4,Delhi,ok\n5,Mumbai,keep, me\n'.replace('keep, me', '"keep, me"');
+  const c = DQ.clean(src);
+  const lines = c.csv.trim().split('\r\n');
+  assert.strictEqual(lines[2], '2,Delhi,');
+  assert.strictEqual(lines[3], '3,Delhi,two spaces');
+  assert.strictEqual(lines[5], '5,Mumbai,"keep, me"');
+  assert.strictEqual(c.rowsIn, 5); assert.strictEqual(c.rowsOut, 5);
+  assert.ok(c.log.every((l) => l.row >= 2 && l.why));
+  assert.strictEqual(c.cellsChanged, c.log.length);
+  assert.match(DQ.logCSV(c.log), /placeholder emptied/);
+});
+
+test('clean: duplicates are removed only when asked, and a cleaned file re-checks clean', () => {
+  const src = 'id,x\n1,a\n2,b\n2,b\n3,c\n';
+  assert.strictEqual(DQ.clean(src).rowsOut, 4);
+  const d = DQ.clean(src, { duplicates: true });
+  assert.strictEqual(d.rowsOut, 3);
+  assert.ok(!find(DQ.analyze(d.csv), 'duplicate rows'));
+  const messy = DQ.sampleCSV();
+  const again = DQ.analyze(DQ.clean(messy).csv, { nowYear: 2025 });
+  for (const t of ['stray spaces', 'placeholder for missing', 'same value written differently']) assert.ok(!find(again, t), t);
+  assert.ok(find(again, 'impossible value', 'age'), 'cleaning must not hide real problems');
+});
+
+test('clean: never alters values it was not asked to (original file untouched, only logged cells differ)', () => {
+  const src = DQ.sampleCSV();
+  const c = DQ.clean(src, { trim: false, placeholders: false, variants: false });
+  assert.strictEqual(c.cellsChanged, 0);
+  assert.deepStrictEqual(DQ.parseCSV(c.csv).rows.map((r) => r.join('|')), DQ.parseCSV(src).rows.map((r) => r.join('|')));
+});

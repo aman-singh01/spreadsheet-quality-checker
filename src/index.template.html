@@ -52,6 +52,8 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
 .foot{color:var(--mute);font-size:13px;margin-top:22px}
 #out[hidden]{display:none}
 .err{color:var(--hi)}
+.opt{display:block;margin:6px 0;font-size:14px}
+.opt input{margin-right:8px}
 </style>
 </head>
 <body>
@@ -80,6 +82,15 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
       <pre class="sum" id="sum"></pre>
       <div class="row"><button id="copy" type="button">Copy summary</button><button id="dl" type="button" class="primary">Download full list of problems (CSV)</button><span class="mute" id="copied"></span></div>
     </div>
+    <div class="card" id="cleanCard">
+      <b>Get a tidied copy (safe fixes only)</b>
+      <p class="mute">Only changes that cannot alter meaning, every one listed in a change log. Your original file is never touched. Typos, impossible values and odd dates are never auto-fixed: they need a person who knows the truth.</p>
+      <label class="opt"><input type="checkbox" id="o-trim" checked> Trim extra spaces and drop blank rows</label>
+      <label class="opt"><input type="checkbox" id="o-ph" checked> Turn placeholders (N/A, none, "-", unknown) into empty cells</label>
+      <label class="opt"><input type="checkbox" id="o-var" checked> Use one spelling where values differ only by case or punctuation (the most common one)</label>
+      <label class="opt"><input type="checkbox" id="o-dup"> Remove exact duplicate rows <span class="mute">(off by default: repeats can be genuine)</span></label>
+      <div class="row"><button id="dlc" type="button" class="primary">Download tidied CSV</button><button id="dll" type="button">Download change log</button><span class="mute" id="cmsg"></span></div>
+    </div>
     <div id="issues"></div>
     <h2>Column by column</h2>
     <div class="card scroll"><table id="cols"></table></div>
@@ -94,20 +105,21 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
   'use strict';
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  let last = null, lastName = '';
+  let last = null, lastName = '', lastText = '';
 
   function show(text, name) {
     $('err').textContent = '';
     let r;
     try { r = DQ.analyze(text); } catch (e) { $('err').textContent = 'Could not read this file: ' + e.message; return; }
     if (r.empty || !r.summary.rows) { $('err').textContent = 'No data rows found. Check that the first row has column names.'; $('out').hidden = true; return; }
-    last = r; lastName = name || 'your data';
+    last = r; lastName = name || 'your data'; lastText = text; $('cmsg').textContent = '';
     const s = r.summary, sev = s.bySev;
     $('out').hidden = false;
     $('fname').textContent = lastName;
     $('kpis').innerHTML = [
       [s.rows.toLocaleString(), 'rows'], [s.cols, 'columns'],
-      [(s.affectedShare * 100).toFixed(1) + '%', 'rows with a high or medium flag'],
+      [(s.affectedShare * 100).toFixed(1) + '%', 'rows with a record-level problem (high or medium)'],
+      [(s.blankShare * 100).toFixed(1) + '%', 'of all cells are blank'],
       [sev.high, 'high-severity problems'], [sev.medium, 'worth-a-look problems'],
     ].map((k) => `<div class="card kpi"><div class="v">${k[0]}</div><div class="l">${k[1]}</div></div>`).join('');
     $('sum').textContent = DQ.plainSummary(r, name);
@@ -147,6 +159,27 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
   drop.addEventListener('drop', (e) => readFile(e.dataTransfer.files[0]));
   $('sample').addEventListener('click', () => show(DQ.sampleCSV(), 'sample_beneficiaries.csv (made-up data)'));
   $('go').addEventListener('click', () => show($('paste').value, 'pasted data'));
+  function tidy() {
+    const o = { trim: $('o-trim').checked, placeholders: $('o-ph').checked, variants: $('o-var').checked, duplicates: $('o-dup').checked };
+    return DQ.clean(lastText, o);
+  }
+  function save(text, name, type) {
+    const blob = new Blob(['\ufeff' + text], { type }), a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  }
+  const base = () => lastName.replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '_') || 'data';
+  $('dlc').addEventListener('click', () => {
+    if (!lastText) return;
+    const c = tidy();
+    save(c.csv, base() + '_tidied.csv', 'text/csv');
+    $('cmsg').textContent = c.cellsChanged.toLocaleString() + ' cell(s) changed' + (c.rowsRemoved ? ', ' + c.rowsRemoved.toLocaleString() + ' row(s) removed' : '') + '. Download the change log to see each one.';
+  });
+  $('dll').addEventListener('click', () => {
+    if (!lastText) return;
+    const c = tidy();
+    if (!c.log.length) { $('cmsg').textContent = 'Nothing would change with these options.'; return; }
+    save(DQ.logCSV(c.log), base() + '_change_log.csv', 'text/csv');
+  });
   $('copy').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText($('sum').textContent); $('copied').textContent = 'Copied.'; }
     catch (e) { const r = document.createRange(); r.selectNodeContents($('sum')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); $('copied').textContent = 'Selected: press Ctrl+C.'; }
