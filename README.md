@@ -4,7 +4,7 @@ A single web page that checks a spreadsheet (Excel `.xlsx` or CSV) and lists, in
 
 **Your data stays on your computer.** The page has no server and makes no network requests: the file is read in the browser, and a Content-Security-Policy in the page blocks any connection. It also works offline once saved.
 
-`docs/index.html` is the whole tool (one file, no dependencies). Open it in a browser, drop in a spreadsheet, read the list. **New to this? Read [GUIDE.md](GUIDE.md)**, a plain-language guide for non-technical users. Try `examples/sample_beneficiaries_synthetic.csv`, a made-up table (no real people) with defects planted on purpose. Command line: `node cli.js data.csv --tidy tidied.csv`.
+`docs/index.html` is the whole tool (one file, no dependencies). Open it in a browser, drop in a spreadsheet, read the list. **New to this? Read [GUIDE.md](GUIDE.md)** (or [GUIDE.hi.md](GUIDE.hi.md) in Hindi), a plain-language guide for non-technical users. The page, every message, the summary and the downloaded problem list and change log are available in English and Hindi (switch at the top right, or open the page with `#hi`; Hindi browsers get Hindi by default). Try `examples/sample_beneficiaries_synthetic.csv`, a made-up table (no real people) with defects planted on purpose. Command line: `node cli.js data.csv --tidy tidied.csv`.
 
 ## What it checks
 
@@ -31,7 +31,7 @@ Blank cells are reported but deliberately not counted as "rows with a problem": 
 
 ## How it was tested
 
-`npm test` (Node 18+, no packages) runs 26 tests, and CI runs them on Node 18, 20 and 22:
+`npm test` (Node 18+, no packages) runs 31 tests, and CI runs them on Node 18, 20 and 22:
 - a synthetic table with 15 planted defects: each must be found on the correct row, and nothing else may be flagged at high or medium severity;
 - a clean 400-row table of the kind that trips naive checkers (`Ward 1` vs `Ward 2`, `+91` phone numbers, two common similar-looking categories) must raise no high or medium flags;
 - CSV parsing edge cases (quotes, embedded line breaks, Windows line endings, BOM, semicolon and tab separators); empty and header-only files; 100,000 rows in a few seconds;
@@ -57,7 +57,7 @@ I then ran it on four real public files (none are redistributed here; run `node 
 4. It rated columns with over 20% blanks as errors and counted blanks as bad rows, so every file looked 79 to 100% bad. Blanks are now reported separately.
 5. It called repeated rows "high" in a table with no unique ID, where repeats can be genuine. That is now "medium" with a note.
 
-Honest limits: the `.xlsx` reader has been tested on files from Microsoft Excel (365/2013 desktop) and openpyxl, not LibreOffice or Google Sheets exports. The page ran correctly in Chromium and Firefox 157 (Excel upload, Windows-1252 CSV, 100,000-row paste through the worker, a script-injection probe); Safari/WebKit is untested. Accessibility: automated axe-core audit with no violations on the start and results states, computed AA colour contrast in light and dark, and keyboard order checked; no real screen reader or user with a disability has tested it. The real-user pilot plan is in [PILOT.md](PILOT.md). Also, the four real files above were used to tune the checker, so they are not an independent test, and there is no ground truth for what is really wrong in them: I characterised the flagged phone values by their pattern, not by checking each against its source. More datasets, ideally spreadsheets from small organisations that agree to a check, are the next test. The two files that contain staff names and contact numbers were summarised by counts only.
+Honest limits: the `.xlsx` reader has been tested on files from Microsoft Excel (365/2013 desktop) and openpyxl, not LibreOffice or Google Sheets exports. The page ran correctly in Chromium and Firefox (Excel upload, Windows-1252 CSV, 100,000-row paste through the worker, a script-injection probe); Safari/WebKit is untested. Accessibility: automated axe-core audit with no violations on the start and results states, computed AA colour contrast in light and dark, and keyboard order checked; no real screen reader or user with a disability has tested it. The real-user pilot plan is in [PILOT.md](PILOT.md). The Hindi translation was written by me (an AI) and is tested only mechanically (every message exists in both languages with the same numbers; nothing renders as `undefined`): it needs review by a fluent Hindi reader, and a screen reader in Hindi has not been tried. Also, the four real files above were used to tune the checker, so they are not an independent test, and there is no ground truth for what is really wrong in them: I characterised the flagged phone values by their pattern, not by checking each against its source. More datasets, ideally spreadsheets from small organisations that agree to a check, are the next test. The two files that contain staff names and contact numbers were summarised by counts only.
 
 ## Build
 

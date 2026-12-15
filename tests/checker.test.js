@@ -259,3 +259,56 @@ test('a sparse last data row is kept when the table is narrow', async () => {
   const r = DQ.analyze('a,b,c\n1,2,3\n4,5,6\n7,,\n');
   assert.equal(r.summary.rows, 3);
 });
+
+// ---------- Hindi interface ----------
+const DEVANAGARI = /[\u0900-\u097F]/;
+const digitsOf = (s) => (s.match(/\d+/g) || []).sort().join(',');
+const PARAMS = { n: 7, N: 90, pct: '12.5', level: 'big', names: 'a, b', geo: 90, why: ['age', 'pct', 'neg', 'year'], med: '10', spread: '20', items: '"x" (3) / "y" (1)', more: true, notes: [{ small: 'Ghazibad', fs: 2, big: 'Ghaziabad', fb: 40 }], v: 'z', kind: 'email', key: true };
+
+test('Hindi catalog has every message the English one has, with the same numbers', () => {
+  assert.deepEqual(Object.keys(DQ.MSG.hi).sort(), Object.keys(DQ.MSG.en).sort());
+  for (const key of Object.keys(DQ.MSG.en)) {
+    for (const variant of [{}, { level: 'mostly' }, { level: 'small' }, { key: false }, { kind: 'phone' }, { more: false }]) {
+      const p = Object.assign({}, PARAMS, variant), en = DQ.MSG.en[key](p), hi = DQ.MSG.hi[key](p);
+      for (const m of [...en, ...hi]) assert.ok(!/undefined|NaN|\[object/.test(m), key + ': ' + m);
+      assert.ok(DEVANAGARI.test(hi[0]) && DEVANAGARI.test(hi[1]), key + ' must be translated');
+      assert.equal(digitsOf(hi[0]), digitsOf(en[0]), key + ': numbers differ between English and Hindi');
+    }
+  }
+});
+
+test('every issue type the engine can raise has a Hindi name', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'checker.js'), 'utf8');
+  const types = new Set([...src.matchAll(/add[C]?\((?:[^,]+\?[^,]+:[^,]+|'[a-z]+'), '([^']+)'/g)].map((m) => m[1]));
+  assert.ok(types.size >= 25, 'found ' + types.size);
+  for (const t of types) assert.ok(DQ.TYPES_HI[t], 'no Hindi name for: ' + t);
+});
+
+test('a real analysis renders fully in Hindi: summary, issues, CSV, change log', () => {
+  const r = DQ.analyze(DQ.sampleCSV());
+  assert.ok(r.issues.length >= 10);
+  for (const i of r.issues) { const t = DQ.localize(i, 'hi'); assert.ok(DEVANAGARI.test(t.type + t.msg + t.fix), i.type); assert.equal(digitsOf(t.msg), digitsOf(i.msg)); }
+  const sum = DQ.plainSummary(r, 'x.csv', 'hi');
+  assert.ok(sum.includes('पहले ठीक करें') && sum.includes('x.csv') && !/undefined|NaN/.test(sum));
+  assert.equal(DQ.plainSummary(r, 'x.csv'), DQ.plainSummary(r, 'x.csv', 'en'), 'English stays the default');
+  const csv = DQ.issuesCSV(r, 'hi');
+  assert.ok(csv.startsWith('"गंभीरता","समस्या"') && csv.includes('ज़रूरी'));
+  assert.ok(DQ.issuesCSV(r).startsWith('"severity","issue"'));
+  const c = DQ.clean(DQ.sampleCSV(), { duplicates: true });
+  const log = DQ.logCSV(c.log, 'hi');
+  assert.ok(log.startsWith('"स्प्रेडशीट पंक्ति"') && log.includes('खाली स्थान हटाए'));
+  assert.ok(DQ.logCSV(c.log).includes('spaces trimmed'));
+});
+
+test('Hindi labels for generated cell values and column kinds', () => {
+  assert.equal(DQ.cellText('(blank)', 'hi'), '(खाली)');
+  assert.equal(DQ.cellText('same as row 12', 'hi'), 'पंक्ति 12 जैसी ही');
+  assert.equal(DQ.cellText('3 fields (expected 5)', 'hi'), '3 खाने (अपेक्षित 5)');
+  assert.equal(DQ.cellText('Delhi', 'hi'), 'Delhi', 'user data is never translated');
+  assert.equal(DQ.cellText('(blank)', 'en'), '(blank)');
+  assert.equal(DQ.kindLabel('date', 'hi'), 'तारीख़');
+});
+
+test('workbook errors carry a code the page can translate', async () => {
+  await assert.rejects(() => DQ.readWorkbook(new TextEncoder().encode('not a zip at all, just text').buffer), (e) => e.code === 'notXlsx');
+});

@@ -13,7 +13,15 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 .wrap{max-width:980px;margin:0 auto;padding:28px 18px 56px}
+.top{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start;justify-content:space-between}
+.lang{display:flex;gap:0;margin-top:4px}
+.lang button{border-radius:0;padding:6px 12px}
+.lang button:first-child{border-radius:8px 0 0 8px}
+.lang button:last-child{border-radius:0 8px 8px 0;border-left:0}
+.lang button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+@media (prefers-color-scheme:dark){.lang button[aria-pressed="true"]{color:#0b1220}}
 h1{font-size:27px;margin:0 0 6px;letter-spacing:-.01em}
+:lang(hi) h1,html[lang=hi] body{line-height:1.6}
 .sub{color:var(--mute);margin:0 0 14px;max-width:68ch}
 .priv{display:inline-block;background:var(--accent-soft);color:var(--ink);border-radius:999px;padding:4px 12px;font-size:13px;margin-bottom:16px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:12px;min-width:0}
@@ -69,20 +77,20 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
 </head>
 <body>
 <main class="wrap">
-  <h1>Spreadsheet data-quality checker</h1>
-  <p class="sub">Drop in a spreadsheet and get a plain-language list of what looks wrong: duplicates, gaps, typos, impossible values, inconsistent dates. Made for small organisations that run on messy spreadsheets and have no analyst.</p>
-  <span class="priv">Private: your file never leaves your computer. This page makes no network requests.</span>
+  <div class="top"><h1 data-t="h1">Spreadsheet data-quality checker</h1><div class="lang" role="group" aria-label="Language / भाषा"><button type="button" id="l-en" lang="en" aria-pressed="true">English</button><button type="button" id="l-hi" lang="hi" aria-pressed="false">हिन्दी</button></div></div>
+  <p class="sub" data-t="sub"></p>
+  <span class="priv" data-t="priv"></span>
 
   <label class="card drop" id="drop" for="file">
     <input type="file" id="file" accept=".csv,.tsv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-describedby="drop-help">
-    <b>Drop a spreadsheet here, or click to choose one</b>
-    <small id="drop-help">Excel (.xlsx) or CSV. Only the first sheet of a workbook is checked. Files up to about 50 MB work.</small>
+    <b data-t="dropB"></b>
+    <small id="drop-help" data-t="dropSmall"></small>
   </label>
   <div class="row">
-    <button id="sample" type="button">Try it on a made-up sample</button>
-    <span class="mute">The sample is synthetic and has defects planted on purpose.</span>
+    <button id="sample" type="button" data-t="sample"></button>
+    <span class="mute" data-t="sampleNote"></span>
   </div>
-  <details class="paste"><summary>Or paste data</summary><textarea id="paste" placeholder="id,name,age&#10;1,Asha,34&#10;..." aria-label="Paste CSV data"></textarea><div class="row"><button id="go" type="button" class="primary">Check pasted data</button></div></details>
+  <details class="paste"><summary data-t="pasteSum"></summary><textarea id="paste" placeholder="id,name,age&#10;1,Asha,34&#10;..."></textarea><div class="row"><button id="go" type="button" class="primary" data-t="go"></button></div></details>
   <p id="status" role="status" aria-live="polite"></p>
   <p class="err" id="err" role="alert"></p>
 
@@ -91,26 +99,26 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
     <p class="mute" id="note"></p>
     <div class="kpis" id="kpis"></div>
     <div class="card">
-      <b>Summary you can copy into an email or report</b>
+      <b data-t="sumTitle"></b>
       <pre class="sum" id="sum"></pre>
-      <div class="row"><button id="copy" type="button">Copy summary</button><button id="dl" type="button" class="primary">Download full list of problems (CSV)</button><span class="mute" id="copied" role="status"></span></div>
+      <div class="row"><button id="copy" type="button" data-t="copy"></button><button id="dl" type="button" class="primary" data-t="dl"></button><span class="mute" id="copied" role="status"></span></div>
     </div>
     <div class="card" id="cleanCard">
-      <b>Get a tidied copy (safe fixes only)</b>
-      <p class="mute">Only changes that cannot alter meaning, every one listed in a change log. Your original file is never touched. Typos, impossible values and odd dates are never auto-fixed: they need a person who knows the truth.</p>
-      <label class="opt"><input type="checkbox" id="o-trim" checked> Trim extra spaces and drop blank rows</label>
-      <label class="opt"><input type="checkbox" id="o-ph" checked> Turn placeholders (N/A, none, "-", unknown) into empty cells</label>
-      <label class="opt"><input type="checkbox" id="o-var" checked> Use one spelling where values differ only by case or punctuation (the most common one)</label>
-      <label class="opt"><input type="checkbox" id="o-dup"> Remove exact duplicate rows <span class="mute">(off by default: repeats can be genuine)</span></label>
-      <div class="row"><button id="dlc" type="button" class="primary">Download tidied CSV</button><button id="dll" type="button">Download change log</button><span class="mute" id="cmsg" role="status"></span></div>
+      <b data-t="cleanTitle"></b>
+      <p class="mute" data-t="cleanNote"></p>
+      <label class="opt"><input type="checkbox" id="o-trim" checked> <span data-t="oTrim"></span></label>
+      <label class="opt"><input type="checkbox" id="o-ph" checked> <span data-t="oPh"></span></label>
+      <label class="opt"><input type="checkbox" id="o-var" checked> <span data-t="oVar"></span></label>
+      <label class="opt"><input type="checkbox" id="o-dup"> <span data-t="oDup"></span> <span class="mute" data-t="oDupNote"></span></label>
+      <div class="row"><button id="dlc" type="button" class="primary" data-t="dlc"></button><button id="dll" type="button" data-t="dll"></button><span class="mute" id="cmsg" role="status"></span></div>
     </div>
     <div id="issues"></div>
-    <h2>Column by column</h2>
-    <div class="card scroll"><table id="cols"><caption class="sr">Each column: what it looks like, how much is missing, how many different values, and how many problems were flagged</caption></table></div>
+    <h2 data-t="colByCol"></h2>
+    <div class="card scroll"><table id="cols"></table></div>
   </div>
 
-  <p class="foot">How to read this: <span class="pill high">high</span> very likely an error, <span class="pill medium">medium</span> worth a look, <span class="pill low">low</span> tidy-up. The checker finds inconsistency, not truth: it cannot know your real values, so each flag is a hint for a person to judge. Phone checks assume 10-digit Indian mobile numbers; ignore them for other countries. Nothing here changes your file. Provided as is, without warranty.</p>
-  <p class="foot">Version /*VERSION*/ · open source (MIT) · <a href="/*REPO*/" target="_blank" rel="noopener">source, guide and bug reports</a> · no tracking, no cookies, no accounts.</p>
+  <p class="foot" id="foot1"></p>
+  <p class="foot" id="foot2"></p>
 </main>
 
 <script id="engine">
@@ -121,23 +129,119 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
   'use strict';
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  let lastText = '', lastName = '', lastOffset = 0, last = null;
+  let lastText = '', lastName = '', lastOffset = 0, last = null, lastNote = null, lang = 'en';
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  /* ---- every sentence on the page, English and Hindi ---- */
+  const T = {
+    en: {
+      title: 'Spreadsheet data-quality checker: private, in your browser',
+      h1: 'Spreadsheet data-quality checker',
+      sub: 'Drop in a spreadsheet and get a plain-language list of what looks wrong: duplicates, gaps, typos, impossible values, inconsistent dates. Made for small organisations that run on messy spreadsheets and have no analyst.',
+      priv: 'Private: your file never leaves your computer. This page makes no network requests.',
+      dropB: 'Drop a spreadsheet here, or click to choose one',
+      dropSmall: 'Excel (.xlsx) or CSV. Only the first sheet of a workbook is checked. Files up to about 50 MB work.',
+      sample: 'Try it on a made-up sample', sampleNote: 'The sample is synthetic and has defects planted on purpose.',
+      pasteSum: 'Or paste data', pasteLabel: 'Paste CSV data', go: 'Check pasted data',
+      sumTitle: 'Summary you can copy into an email or report', copy: 'Copy summary', dl: 'Download full list of problems (CSV)',
+      copied: 'Copied.', selected: 'Selected: press Ctrl+C.',
+      cleanTitle: 'Get a tidied copy (safe fixes only)',
+      cleanNote: 'Only changes that cannot alter meaning, every one listed in a change log. Your original file is never touched. Typos, impossible values and odd dates are never auto-fixed: they need a person who knows the truth.',
+      oTrim: 'Trim extra spaces and drop blank rows', oPh: 'Turn placeholders (N/A, none, "-", unknown) into empty cells',
+      oVar: 'Use one spelling where values differ only by case or punctuation (the most common one)', oDup: 'Remove exact duplicate rows', oDupNote: '(off by default: repeats can be genuine)',
+      dlc: 'Download tidied CSV', dll: 'Download change log', colByCol: 'Column by column',
+      colCap: 'Each column: what it looks like, how much is missing, how many different values, and how many problems were flagged',
+      cName: 'Column', cKind: 'Looks like', cMiss: 'Missing', cUniq: 'Different values', cFlags: 'Flags',
+      rows: 'rows', cols: 'columns', kAff: 'rows with a record-level problem (high or medium)', kBlank: 'of all cells are blank', kHigh: 'high-severity problems', kMed: 'worth-a-look problems',
+      gHigh: 'Fix first: very likely errors', gMedium: 'Worth a look', gLow: 'Tidy-ups', gInfo: 'Notes',
+      cells: (n) => `${n.toLocaleString()} cell${n === 1 ? '' : 's'}`, todo: 'What to do: ', exCap: 'Examples', exRow: 'Spreadsheet row', exVal: 'Value',
+      more: (a, b) => `First ${a} of ${b.toLocaleString()} shown. The download has the full list.`,
+      nothing: '<b>Nothing flagged.</b> That does not prove the data is right, only that it is internally consistent on these checks.',
+      foot1: (h, m, l) => `How to read this: ${h} very likely an error, ${m} worth a look, ${l} tidy-up. The checker finds inconsistency, not truth: it cannot know your real values, so each flag is a hint for a person to judge. Phone checks assume 10-digit Indian mobile numbers; ignore them for other countries. Nothing here changes your file. Provided as is, without warranty.`,
+      foot2: (v, a) => `Version ${v} · open source (MIT) · ${a}source, guide and bug reports</a> · no tracking, no cookies, no accounts.`,
+      reading: 'Reading the file…', checking: 'Checking… large files can take a few seconds.', prepTidy: 'Preparing the tidied copy…', prepLog: 'Preparing the change log…',
+      noRows: 'No data rows found. Check that the first row has column names.',
+      cantCheck: (m) => 'Could not check this data: ' + m, cantRead: 'Could not read that file.', cantTidy: (m) => 'Could not prepare the tidied copy: ' + m, cantLog: (m) => 'Could not prepare the change log: ' + m,
+      tooBig: 'That file is over 60 MB. Try a smaller extract, or the first sheet saved as CSV.',
+      badType: 'This file type is not supported. In Excel choose File, Save As, "Excel Workbook (.xlsx)" or "CSV UTF-8", then try again.',
+      changed: (c, r) => `${c.toLocaleString()} cell(s) changed${r ? ', ' + r.toLocaleString() + ' row(s) removed' : ''}. Download the change log to see each one.`,
+      noChange: 'Nothing would change with these options.',
+      truncated: (a, b) => `The file has ${a.toLocaleString()} rows; only the first ${b.toLocaleString()} were checked.`,
+      sheet: (n, c) => `Checked sheet “${n}”${c > 1 ? ' (the first of ' + c + ' sheets; the others were not checked)' : ''}.`,
+      skipped: (n) => `Skipped ${n} title or note row(s) above the column names.`, footer: (n) => `Ignored ${n} total or note row(s) below the table.`,
+      xlsxTail: 'Dates are shown as YYYY-MM-DD and row numbers match your sheet.',
+      enc1252: 'File read as Windows-1252 (the Excel "CSV" default; save as "CSV UTF-8" if accented or Hindi letters look wrong).', encOther: (e) => 'File read as ' + e + '.',
+      errs: {
+        notXlsx: 'This does not look like an .xlsx workbook. It may be an old .xls, a password-protected file or damaged. In Excel, use File, Save As, "Excel Workbook (.xlsx)" or "CSV UTF-8".',
+        damaged: 'This workbook file is damaged.', tooLarge: 'A part of this workbook is too large when unpacked.', compression: 'This workbook uses a compression method that is not supported.',
+        noSheet: 'Could not find the first sheet inside the workbook.', noSheets: 'The workbook has no sheets.', sheetLarge: 'The sheet is too large.',
+      },
+      sampleName: 'sample_beneficiaries.csv (made-up data)', pastedName: 'pasted data',
+    },
+    hi: {
+      title: 'स्प्रेडशीट डेटा-गुणवत्ता चेकर: निजी, आपके ब्राउज़र में',
+      h1: 'स्प्रेडशीट डेटा-गुणवत्ता चेकर',
+      sub: 'अपनी स्प्रेडशीट डालें और सरल भाषा में देखें कि क्या गड़बड़ लगता है: दोहराव, खाली जगहें, टाइपो, असंभव मान, बेमेल तारीख़ें। उन छोटी संस्थाओं के लिए बना है जो बिखरी हुई स्प्रेडशीट से काम चलाती हैं और जिनके पास डेटा विश्लेषक नहीं है।',
+      priv: 'निजी: आपकी फ़ाइल आपके कंप्यूटर से बाहर नहीं जाती। यह पेज कोई नेटवर्क अनुरोध नहीं करता।',
+      dropB: 'स्प्रेडशीट यहाँ छोड़ें, या चुनने के लिए क्लिक करें',
+      dropSmall: 'Excel (.xlsx) या CSV। वर्कबुक की सिर्फ़ पहली शीट जाँची जाती है। लगभग 50 MB तक की फ़ाइलें चलती हैं।',
+      sample: 'नमूना डेटा पर आज़माएँ', sampleNote: 'नमूना काल्पनिक है और उसमें जानबूझकर गलतियाँ डाली गई हैं।',
+      pasteSum: 'या डेटा पेस्ट करें', pasteLabel: 'CSV डेटा पेस्ट करें', go: 'पेस्ट किया डेटा जाँचें',
+      sumTitle: 'सारांश, जिसे आप ईमेल या रिपोर्ट में कॉपी कर सकते हैं', copy: 'सारांश कॉपी करें', dl: 'सभी समस्याओं की पूरी सूची डाउनलोड करें (CSV)',
+      copied: 'कॉपी हो गया।', selected: 'चुना गया: Ctrl+C दबाएँ।',
+      cleanTitle: 'साफ़ की हुई प्रति पाएँ (सिर्फ़ सुरक्षित सुधार)',
+      cleanNote: 'सिर्फ़ वही बदलाव जो मतलब नहीं बदलते, और हर बदलाव परिवर्तन-सूची में दर्ज होता है। आपकी मूल फ़ाइल को छुआ नहीं जाता। टाइपो, असंभव मान और अजीब तारीख़ें अपने-आप कभी नहीं सुधारी जातीं: इनके लिए ऐसा व्यक्ति चाहिए जो सच जानता हो।',
+      oTrim: 'फ़ालतू खाली स्थान हटाएँ और खाली पंक्तियाँ हटाएँ', oPh: 'प्लेसहोल्डर (N/A, none, "-", unknown) को खाली सेल बनाएँ',
+      oVar: 'जहाँ मान सिर्फ़ अक्षर-रूप या विराम-चिह्न में अलग हों, वहाँ एक ही वर्तनी रखें (सबसे आम वाली)', oDup: 'हूबहू दोहराई गई पंक्तियाँ हटाएँ', oDupNote: '(शुरू में बंद: दोहराव असली भी हो सकते हैं)',
+      dlc: 'साफ़ की हुई CSV डाउनलोड करें', dll: 'परिवर्तन-सूची डाउनलोड करें', colByCol: 'कॉलम-दर-कॉलम',
+      colCap: 'हर कॉलम: वह कैसा दिखता है, कितना खाली है, कितने अलग-अलग मान हैं, और कितनी समस्याएँ मिलीं',
+      cName: 'कॉलम', cKind: 'कैसा दिखता है', cMiss: 'खाली', cUniq: 'अलग-अलग मान', cFlags: 'चेतावनियाँ',
+      rows: 'पंक्तियाँ', cols: 'कॉलम', kAff: 'पंक्तियों में रिकॉर्ड-स्तर की समस्या (ज़रूरी या देखें)', kBlank: 'सेल खाली हैं', kHigh: 'ज़रूरी समस्याएँ', kMed: 'देखने लायक समस्याएँ',
+      gHigh: 'पहले ठीक करें: बहुत संभव गलतियाँ', gMedium: 'देखने लायक', gLow: 'छोटे सुधार', gInfo: 'जानकारी',
+      cells: (n) => `${n.toLocaleString('en-IN')} सेल`, todo: 'क्या करें: ', exCap: 'उदाहरण', exRow: 'स्प्रेडशीट पंक्ति', exVal: 'मान',
+      more: (a, b) => `${b.toLocaleString('en-IN')} में से पहले ${a} दिखाए गए हैं। पूरी सूची डाउनलोड में है।`,
+      nothing: '<b>कुछ नहीं मिला।</b> इसका मतलब यह नहीं कि डेटा सही है, सिर्फ़ इतना कि इन जाँचों पर वह अंदर से एक-सा है।',
+      foot1: (h, m, l) => `इसे कैसे पढ़ें: ${h} बहुत संभव गलती, ${m} देखने लायक, ${l} छोटा सुधार। चेकर असंगति ढूँढता है, सच्चाई नहीं: उसे आपके असली मान नहीं पता, इसलिए हर चेतावनी किसी व्यक्ति के परखने का संकेत है। फ़ोन जाँच 10 अंकों के भारतीय मोबाइल नंबर मानकर चलती है; दूसरे देशों के लिए इसे अनदेखा करें। यहाँ कुछ भी आपकी फ़ाइल नहीं बदलता। जैसा है वैसा उपलब्ध, बिना किसी गारंटी के।`,
+      foot2: (v, a) => `संस्करण ${v} · ओपन सोर्स (MIT) · ${a}सोर्स, गाइड और गलती की रिपोर्ट</a> · कोई ट्रैकिंग नहीं, कोई कुकी नहीं, कोई खाता नहीं।`,
+      reading: 'फ़ाइल पढ़ी जा रही है…', checking: 'जाँच हो रही है… बड़ी फ़ाइलों में कुछ सेकंड लग सकते हैं।', prepTidy: 'साफ़ की हुई प्रति तैयार हो रही है…', prepLog: 'परिवर्तन-सूची तैयार हो रही है…',
+      noRows: 'कोई डेटा पंक्ति नहीं मिली। देखें कि पहली पंक्ति में कॉलम के नाम हैं।',
+      cantCheck: (m) => 'यह डेटा जाँचा नहीं जा सका: ' + m, cantRead: 'वह फ़ाइल पढ़ी नहीं जा सकी।', cantTidy: (m) => 'साफ़ की हुई प्रति तैयार नहीं हो सकी: ' + m, cantLog: (m) => 'परिवर्तन-सूची तैयार नहीं हो सकी: ' + m,
+      tooBig: 'वह फ़ाइल 60 MB से बड़ी है। छोटा अंश आज़माएँ, या पहली शीट को CSV के रूप में सेव करें।',
+      badType: 'यह फ़ाइल प्रकार समर्थित नहीं है। Excel में File, Save As में "Excel Workbook (.xlsx)" या "CSV UTF-8" चुनें, फिर दोबारा कोशिश करें।',
+      changed: (c, r) => `${c.toLocaleString('en-IN')} सेल बदले गए${r ? ', ' + r.toLocaleString('en-IN') + ' पंक्तियाँ हटाई गईं' : ''}। हर बदलाव देखने के लिए परिवर्तन-सूची डाउनलोड करें।`,
+      noChange: 'इन विकल्पों से कुछ नहीं बदलेगा।',
+      truncated: (a, b) => `फ़ाइल में ${a.toLocaleString('en-IN')} पंक्तियाँ हैं; सिर्फ़ पहली ${b.toLocaleString('en-IN')} जाँची गईं।`,
+      sheet: (n, c) => `शीट “${n}” जाँची गई${c > 1 ? ' (' + c + ' शीट में से पहली; बाकी नहीं जाँची गईं)' : ''}।`,
+      skipped: (n) => `कॉलम नामों के ऊपर की ${n} शीर्षक/नोट पंक्ति(यां) छोड़ी गईं।`, footer: (n) => `तालिका के नीचे की ${n} कुल/नोट पंक्ति(यां) अनदेखी की गईं।`,
+      xlsxTail: 'तारीख़ें YYYY-MM-DD में दिखाई गई हैं और पंक्ति संख्याएँ आपकी शीट से मेल खाती हैं।',
+      enc1252: 'फ़ाइल Windows-1252 (Excel का डिफ़ॉल्ट "CSV") के रूप में पढ़ी गई; हिन्दी या उच्चारण-चिह्न वाले अक्षर गलत दिखें तो "CSV UTF-8" में सेव करें।', encOther: (e) => 'फ़ाइल ' + e + ' के रूप में पढ़ी गई।',
+      errs: {
+        notXlsx: 'यह .xlsx वर्कबुक जैसी नहीं लगती। हो सकता है यह पुरानी .xls हो, पासवर्ड वाली हो या खराब हो चुकी हो। Excel में File, Save As में "Excel Workbook (.xlsx)" या "CSV UTF-8" चुनें।',
+        damaged: 'यह वर्कबुक फ़ाइल खराब है।', tooLarge: 'इस वर्कबुक का एक हिस्सा खोलने पर बहुत बड़ा हो जाता है।', compression: 'यह वर्कबुक ऐसी संपीड़न विधि इस्तेमाल करती है जो समर्थित नहीं है।',
+        noSheet: 'वर्कबुक में पहली शीट नहीं मिली।', noSheets: 'वर्कबुक में कोई शीट नहीं है।', sheetLarge: 'शीट बहुत बड़ी है।',
+      },
+      sampleName: 'sample_beneficiaries.csv (काल्पनिक डेटा)', pastedName: 'पेस्ट किया डेटा',
+    },
+  };
+  const t = (k, ...a) => { const v = T[lang][k]; return typeof v === 'function' ? v(...a) : v; };
+  const fmt = (n) => n.toLocaleString(lang === 'hi' ? 'en-IN' : undefined);
+  const pill = (sev) => `<span class="pill ${sev}">${esc(DQ.sevLabel(sev, lang))}</span>`;
+  const errText = (e) => (e && e.code && T[lang].errs[e.code]) || (e && e.message) || t('cantRead');
+
   /* Heavy work runs in a background worker built from this page's own engine, so the page never freezes on big files.
-     If workers are unavailable it falls back to the main thread. */
+     If workers are unavailable it falls back to the main thread. The worker returns data, never display text. */
   async function prepare(a) {
     const u = new Uint8Array(a.buf);
     if (/\.xlsx$/i.test(a.name) || (u[0] === 0x50 && u[1] === 0x4b)) {
       const w = await DQ.readWorkbook(a.buf);
-      return { text: w.csv, rowOffset: w.rowOffset, note: [`Checked sheet “${w.sheetName}”${w.sheetCount > 1 ? ' (the first of ' + w.sheetCount + ' sheets; the others were not checked)' : ''}.`, w.skippedRows ? `Skipped ${w.skippedRows} title or note row(s) above the column names.` : '', w.footerRows ? `Ignored ${w.footerRows} total or note row(s) below the table.` : '', 'Dates are shown as YYYY-MM-DD and row numbers match your sheet.'].filter(Boolean).join(' ') };
+      return { text: w.csv, rowOffset: w.rowOffset, info: { sheetName: w.sheetName, sheetCount: w.sheetCount, skipped: w.skippedRows, footer: w.footerRows } };
     }
     const d = DQ.decodeBuffer(a.buf);
-    return { text: d.text, rowOffset: 0, note: d.encoding === 'UTF-8' ? '' : 'File read as ' + d.encoding + '.' };
+    return { text: d.text, rowOffset: 0, info: { enc: d.encoding } };
   }
   const WORKER_TAIL = ';\n' + prepare.toString() + '\nself.onmessage=async(e)=>{try{const m=e.data;let r;' +
     'if(m.cmd==="prepare")r=await prepare(m.a);else if(m.cmd==="analyze")r=DQ.analyze(m.a.text,m.a.opts);else r=DQ.clean(m.a.text,m.a.opts);' +
-    'self.postMessage({ok:r})}catch(err){self.postMessage({err:String(err&&err.message||err)})}};';
+    'self.postMessage({ok:r})}catch(err){self.postMessage({err:String(err&&err.message||err),code:err&&err.code})}};';
   function work(cmd, a, transfer) {
     return new Promise((resolve, reject) => {
       let w, url;
@@ -150,111 +254,147 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
         return;
       }
       const done = () => { w.terminate(); URL.revokeObjectURL(url); };
-      w.onmessage = (e) => { done(); e.data.err ? reject(new Error(e.data.err)) : resolve(e.data.ok); };
+      w.onmessage = (e) => { done(); if (e.data.err) { const er = new Error(e.data.err); er.code = e.data.code; reject(er); } else resolve(e.data.ok); };
       w.onerror = (e) => { done(); reject(new Error(e.message || 'The checker stopped unexpectedly.')); };
       w.postMessage({ cmd, a }, transfer || []);
     });
   }
-  const busy = (msg) => { $('status').textContent = msg || ''; $('status').classList.toggle('busy', !!msg); document.querySelectorAll('button').forEach((b) => { b.disabled = !!msg; }); };
-  const fail = (msg) => { busy(''); $('err').textContent = msg; };
+  let busyKey = null, errFn = null;
+  const busy = (key) => { busyKey = key || null; $('status').textContent = key ? t(key) : ''; $('status').classList.toggle('busy', !!key); document.querySelectorAll('button').forEach((b) => { b.disabled = !!key; }); };
+  const fail = (fn) => { busy(''); errFn = fn; $('err').textContent = fn(); };
 
-  function render(r, name, note) {
-    const s = r.summary, sev = s.bySev;
+  function noteText() {
+    if (!lastNote) return '';
+    const i = lastNote, parts = [];
+    if (i.sheetName !== undefined) {
+      parts.push(t('sheet', i.sheetName, i.sheetCount));
+      if (i.skipped) parts.push(t('skipped', i.skipped));
+      if (i.footer) parts.push(t('footer', i.footer));
+      parts.push(t('xlsxTail'));
+    } else if (i.enc && i.enc !== 'UTF-8') parts.push(/^Windows-1252/.test(i.enc) ? t('enc1252') : t('encOther', i.enc));
+    return parts.join(' ');
+  }
+
+  function render() {
+    if (!last) return;
+    const r = last, name = lastName, s = r.summary, sev = s.bySev;
     $('out').hidden = false;
     $('fname').textContent = name;
-    $('note').textContent = [note, s.truncatedFrom ? `The file has ${s.truncatedFrom.toLocaleString()} rows; only the first ${s.rows.toLocaleString()} were checked.` : ''].filter(Boolean).join(' ');
+    $('note').textContent = [noteText(), s.truncatedFrom ? t('truncated', s.truncatedFrom, s.rows) : ''].filter(Boolean).join(' ');
     $('kpis').innerHTML = [
-      [s.rows.toLocaleString(), 'rows'], [s.cols, 'columns'],
-      [(s.affectedShare * 100).toFixed(1) + '%', 'rows with a record-level problem (high or medium)'],
-      [(s.blankShare * 100).toFixed(1) + '%', 'of all cells are blank'],
-      [sev.high, 'high-severity problems'], [sev.medium, 'worth-a-look problems'],
-    ].map((k) => `<div class="card kpi"><div class="v">${k[0]}</div><div class="l">${k[1]}</div></div>`).join('');
-    $('sum').textContent = DQ.plainSummary(r, name);
-    const groups = { high: 'Fix first: very likely errors', medium: 'Worth a look', low: 'Tidy-ups', info: 'Notes' };
+      [fmt(s.rows), t('rows')], [s.cols, t('cols')],
+      [(s.affectedShare * 100).toFixed(1) + '%', t('kAff')],
+      [(s.blankShare * 100).toFixed(1) + '%', t('kBlank')],
+      [sev.high, t('kHigh')], [sev.medium, t('kMed')],
+    ].map((k) => `<div class="card kpi"><div class="v">${k[0]}</div><div class="l">${esc(k[1])}</div></div>`).join('');
+    $('sum').textContent = DQ.plainSummary(r, name, lang);
+    const groups = { high: t('gHigh'), medium: t('gMedium'), low: t('gLow'), info: t('gInfo') };
     let h = '';
     for (const k of ['high', 'medium', 'low', 'info']) {
       const list = r.issues.filter((i) => i.sev === k);
       if (!list.length) continue;
-      h += `<h2>${groups[k]} (${list.length})</h2>`;
+      h += `<h2>${esc(groups[k])} (${list.length})</h2>`;
       list.forEach((i, n) => {
-        const ex = i.cells.slice(0, 10);
-        h += `<details class="iss"${k === 'high' && n < 3 ? ' open' : ''}><summary><span class="pill ${k}">${k}</span><b>${esc(i.type)}</b>${i.col ? ' in <b>' + esc(i.col) + '</b>' : ''}${i.cells.length ? ' <span class="mute">· ' + i.count.toLocaleString() + ' cell' + (i.count === 1 ? '' : 's') + '</span>' : ''}</summary><div class="body"><p>${esc(i.msg)}</p><p class="fix">What to do: ${esc(i.fix)}</p>` +
-          (ex.length ? `<div class="scroll"><table><caption class="sr">Examples</caption><tr><th>Spreadsheet row</th><th>Value</th></tr>${ex.map((e) => `<tr><td>${e.row}</td><td class="val">${esc(e.value)}</td></tr>`).join('')}</table></div>` + (i.count > ex.length ? `<p class="mute">First ${ex.length} of ${i.count.toLocaleString()} shown. The download has the full list.</p>` : '') : '') +
+        const ex = i.cells.slice(0, 10), x = DQ.localize(i, lang);
+        h += `<details class="iss"${k === 'high' && n < 3 ? ' open' : ''}><summary>${pill(k)}<b>${esc(x.type)}</b>${i.col ? ' · <b>' + esc(i.col) + '</b>' : ''}${i.cells.length ? ' <span class="mute">· ' + esc(t('cells', i.count)) + '</span>' : ''}</summary><div class="body"><p>${esc(x.msg)}</p><p class="fix">${esc(t('todo'))}${esc(x.fix)}</p>` +
+          (ex.length ? `<div class="scroll"><table><caption class="sr">${esc(t('exCap'))}</caption><tr><th>${esc(t('exRow'))}</th><th>${esc(t('exVal'))}</th></tr>${ex.map((e) => `<tr><td>${e.row}</td><td class="val">${esc(DQ.cellText(e.value, lang))}</td></tr>`).join('')}</table></div>` + (i.count > ex.length ? `<p class="mute">${esc(t('more', ex.length, i.count))}</p>` : '') : '') +
           '</div></details>';
       });
     }
-    if (!r.issues.length) h = '<div class="card"><b>Nothing flagged.</b> That does not prove the data is right, only that it is internally consistent on these checks.</div>';
+    if (!r.issues.length) h = `<div class="card">${t('nothing')}</div>`;
     $('issues').innerHTML = h;
-    $('cols').innerHTML = '<caption class="sr">Each column: what it looks like, how much is missing, how many different values, and how many problems were flagged</caption><tr><th scope="col">Column</th><th scope="col">Looks like</th><th scope="col">Missing</th><th scope="col">Different values</th><th scope="col">Flags</th></tr>' +
-      r.columns.map((c) => `<tr><th scope="row">${esc(c.name)}</th><td>${esc(c.type)}</td><td>${c.n ? (100 * c.missing / c.n).toFixed(1) + '%' : '-'}</td><td>${c.unique.toLocaleString()}</td><td>${c.issues || ''}</td></tr>`).join('');
+    $('cols').innerHTML = `<caption class="sr">${esc(t('colCap'))}</caption><tr><th scope="col">${esc(t('cName'))}</th><th scope="col">${esc(t('cKind'))}</th><th scope="col">${esc(t('cMiss'))}</th><th scope="col">${esc(t('cUniq'))}</th><th scope="col">${esc(t('cFlags'))}</th></tr>` +
+      r.columns.map((c) => `<tr><th scope="row">${esc(c.name)}</th><td>${esc(DQ.kindLabel(c.type, lang))}</td><td>${c.n ? (100 * c.missing / c.n).toFixed(1) + '%' : '-'}</td><td>${fmt(c.unique)}</td><td>${c.issues || ''}</td></tr>`).join('');
+  }
+  function reveal() {
     $('out').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
     $('fname').focus({ preventScroll: true });
   }
 
   async function check(text, name, offset, note) {
-    $('err').textContent = '';
-    busy('Checking… large files can take a few seconds.');
+    $('err').textContent = ''; errFn = null;
+    busy('checking');
     try {
       const r = await work('analyze', { text, opts: { rowOffset: offset } });
-      if (r.empty || !r.summary.rows) { $('out').hidden = true; return fail('No data rows found. Check that the first row has column names.'); }
-      last = r; lastText = text; lastName = name; lastOffset = offset; $('cmsg').textContent = '';
+      if (r.empty || !r.summary.rows) { $('out').hidden = true; last = null; return fail(() => t('noRows')); }
+      last = r; lastText = text; lastName = name; lastOffset = offset; lastNote = note; $('cmsg').textContent = '';
       busy('');
-      render(r, name, note);
-    } catch (e) { fail('Could not check this data: ' + e.message); }
+      render(); reveal();
+    } catch (e) { fail(() => t('cantCheck', errText(e))); }
   }
 
   async function readFile(f) {
     if (!f) return;
-    $('err').textContent = '';
-    if (f.size > 60 * 1024 * 1024) return fail('That file is over 60 MB. Try a smaller extract, or the first sheet saved as CSV.');
-    if (/\.(xls|xlsm|xlsb|ods|numbers)$/i.test(f.name)) return fail('This file type is not supported. In Excel choose File, Save As, "Excel Workbook (.xlsx)" or "CSV UTF-8", then try again.');
-    busy('Reading the file…');
+    $('err').textContent = ''; errFn = null;
+    if (f.size > 60 * 1024 * 1024) return fail(() => t('tooBig'));
+    if (/\.(xls|xlsm|xlsb|ods|numbers)$/i.test(f.name)) return fail(() => t('badType'));
+    busy('reading');
     try {
       const buf = await f.arrayBuffer();
       const p = await work('prepare', { buf, name: f.name }, [buf]);
-      await check(p.text, f.name, p.rowOffset, p.note);
-    } catch (e) { fail(e.message || 'Could not read that file.'); }
+      await check(p.text, f.name, p.rowOffset, p.info);
+    } catch (e) { fail(() => errText(e)); }
   }
+
+  function applyLang(l) {
+    lang = l === 'hi' ? 'hi' : 'en';
+    document.documentElement.lang = lang; document.title = t('title');
+    document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t(el.dataset.t); });
+    $('paste').setAttribute('aria-label', t('pasteLabel'));
+    $('foot1').innerHTML = t('foot1', pill('high'), pill('medium'), pill('low'));
+    $('foot2').innerHTML = t('foot2', '/*VERSION*/', '<a href="/*REPO*/" target="_blank" rel="noopener">');
+    $('l-en').setAttribute('aria-pressed', String(lang === 'en')); $('l-hi').setAttribute('aria-pressed', String(lang === 'hi'));
+    if (busyKey) $('status').textContent = t(busyKey);
+    if (errFn) $('err').textContent = errFn();
+    if (last && lastName === T.en.sampleName || last && lastName === T.hi.sampleName) lastName = t('sampleName');
+    else if (last && (lastName === T.en.pastedName || lastName === T.hi.pastedName)) lastName = t('pastedName');
+    render();
+  }
+  function setLang(l) { applyLang(l); try { history.replaceState(null, '', l === 'hi' ? '#hi' : location.pathname + location.search); } catch (e) { /* file:// or sandbox */ } }
+  $('l-en').addEventListener('click', () => setLang('en'));
+  $('l-hi').addEventListener('click', () => setLang('hi'));
+  applyLang(/^#hi\b/.test(location.hash) || (!location.hash && /^hi\b/i.test(navigator.language || '')) ? 'hi' : 'en');
 
   $('file').addEventListener('change', (e) => { readFile(e.target.files[0]); e.target.value = ''; });
   const drop = $('drop');
   ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
   ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
   drop.addEventListener('drop', (e) => readFile(e.dataTransfer.files[0]));
-  $('sample').addEventListener('click', () => check(DQ.sampleCSV(), 'sample_beneficiaries.csv (made-up data)', 0, ''));
-  $('go').addEventListener('click', () => check($('paste').value, 'pasted data', 0, ''));
+  $('sample').addEventListener('click', () => check(DQ.sampleCSV(), t('sampleName'), 0, null));
+  $('go').addEventListener('click', () => check($('paste').value, t('pastedName'), 0, null));
   $('copy').addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText($('sum').textContent); $('copied').textContent = 'Copied.'; }
-    catch (e) { const r = document.createRange(); r.selectNodeContents($('sum')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); $('copied').textContent = 'Selected: press Ctrl+C.'; }
+    try { await navigator.clipboard.writeText($('sum').textContent); $('copied').textContent = t('copied'); }
+    catch (e) { const r = document.createRange(); r.selectNodeContents($('sum')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); $('copied').textContent = t('selected'); }
   });
   function save(text, name) {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv' })); a.download = name;
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + text], { type: 'text/csv' })); a.download = name;
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
-  const base = () => lastName.replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '_') || 'data';
-  $('dl').addEventListener('click', () => { if (last) save(DQ.issuesCSV(last), base() + '_problems.csv'); });
+  const base = () => lastName.replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '_').replace(/^_+|_+$/g, '') || 'data';
+  $('dl').addEventListener('click', () => { if (last) save(DQ.issuesCSV(last, lang), base() + '_problems.csv'); });
   async function tidy() {
     return work('clean', { text: lastText, opts: { trim: $('o-trim').checked, placeholders: $('o-ph').checked, variants: $('o-var').checked, duplicates: $('o-dup').checked, rowOffset: lastOffset } });
   }
   $('dlc').addEventListener('click', async () => {
     if (!lastText) return;
-    busy('Preparing the tidied copy…');
+    busy('prepTidy');
     try {
       const c = await tidy(); busy('');
       save(c.csv, base() + '_tidied.csv');
-      $('cmsg').textContent = c.cellsChanged.toLocaleString() + ' cell(s) changed' + (c.rowsRemoved ? ', ' + c.rowsRemoved.toLocaleString() + ' row(s) removed' : '') + '. Download the change log to see each one.';
-    } catch (e) { fail('Could not prepare the tidied copy: ' + e.message); }
+      $('cmsg').textContent = t('changed', c.cellsChanged, c.rowsRemoved);
+    } catch (e) { fail(() => t('cantTidy', errText(e))); }
   });
   $('dll').addEventListener('click', async () => {
     if (!lastText) return;
-    busy('Preparing the change log…');
+    busy('prepLog');
     try {
       const c = await tidy(); busy('');
-      if (!c.log.length) { $('cmsg').textContent = 'Nothing would change with these options.'; return; }
-      save(DQ.logCSV(c.log), base() + '_change_log.csv');
-    } catch (e) { fail('Could not prepare the change log: ' + e.message); }
+      if (!c.log.length) { $('cmsg').textContent = t('noChange'); return; }
+      save(DQ.logCSV(c.log, lang), base() + '_change_log.csv');
+    } catch (e) { fail(() => t('cantLog', errText(e))); }
   });
+
 })();
 </script>
 </body>

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.0
+- Hindi interface: page, every finding and fix, the copy-able summary, the downloaded problem list and change log, and a Hindi user guide. Language switch at the top right; `#hi` link; follows the browser language by default. Needs review by a fluent Hindi reader.
+- Engine messages now come from a catalog (`key` + parameters), so more languages can be added in one place.
+
 ## 1.0.0
 - Reads Excel (.xlsx, first visible sheet, dates as YYYY-MM-DD, row numbers match the sheet) and CSV in UTF-8, UTF-16 or Excel's Windows-1252 default.
 - Checks run in a background worker, so large files do not freeze the page; first 500,000 rows are checked and the report says so.
