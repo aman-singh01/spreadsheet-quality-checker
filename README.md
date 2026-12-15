@@ -1,20 +1,50 @@
 # Spreadsheet Data Quality Checker
 
-![The checker on a made-up sample, English, light theme](docs/screenshots/results-en-light.png)
+**Find the mistakes in your spreadsheet before they reach your report.** A free, open-source tool for small organisations (NGOs, schools, clinics, volunteer groups) that run on messy spreadsheets and have no analyst. Drop in an Excel or CSV file and get a plain-language list of what looks wrong, with the exact rows. **Your file never leaves your computer.**
 
-![The same result in Hindi, dark theme](docs/screenshots/results-hi-dark.png)
+[**Live demo**](https://aman-singh01.github.io/spreadsheet-quality-checker/) · [User guide](GUIDE.md) · [हिन्दी गाइड](GUIDE.hi.md) · [How it was tested](#how-it-was-tested) · [Limitations](#what-it-cannot-do)
 
-![On a phone, in Hindi](docs/screenshots/results-phone-hi.png)
+<p align="center"><img src="docs/screenshots/results-en-light.png" alt="The checker showing results for a made-up sample table" width="720"></p>
+
+| | |
+|---|---|
+| ![Hindi, dark theme](docs/screenshots/results-hi-dark.png) | ![On a phone, in Hindi](docs/screenshots/results-phone-hi.png) |
 
 *Screenshots use the built-in synthetic sample, not real data.*
 
-A single web page that checks a spreadsheet (Excel `.xlsx` or CSV) and lists, in plain language, what looks wrong: duplicates, gaps, typos, impossible values, inconsistent dates. It can also give you a tidied copy with only the safe fixes applied. It is meant for small organisations (NGOs, schools, clinics, volunteer groups) that run on messy spreadsheets and have no analyst.
+## At a glance
 
-**Your data stays on your computer.** The page has no server and makes no network requests: the file is read in the browser, and a Content-Security-Policy in the page blocks any connection. It also works offline once saved.
+- **The problem:** small organisations keep beneficiary, student or stock lists in spreadsheets full of duplicates, impossible ages, "N/A" typed into cells and "Delhi" / "delhi " counted as different places. They rarely have anyone to find these, and averages and reports quietly go wrong.
+- **What it does:** 30+ checks across high / medium / low severity; your own rules in plain words (`age: between 0 and 100`, `left: after joined`); a safe tidied copy with a full change log; a summary to paste into an email.
+- **Privacy by design:** no server, no analytics, no network requests, enforced by a Content-Security-Policy. Works offline.
+- **Built for its users:** English and Hindi throughout (including downloads), Excel and CSV, light and dark themes, phone layout, keyboard and screen-reader support.
+- **Engineering:** one dependency-free file (the whole app is `docs/index.html`), a Node-usable engine and command-line runner, 38 automated tests, fuzz and stress tests, and a CI workflow for Node 18, 20 and 22.
 
-`docs/index.html` is the whole tool (one file, no dependencies). Open it in a browser, drop in a spreadsheet, read the list. **New to this? Read [GUIDE.md](GUIDE.md)** (or [GUIDE.hi.md](GUIDE.hi.md) in Hindi), a plain-language guide for non-technical users. **Your own rules:** a rules box takes plain-words checks, one per line (`age: between 0 and 100`, `status: one of Active, Closed, Pending`, `id: unique`, `phone: required`, `email: email`, `joined: date`, `name: max length 50`, `pincode: matches ^\d{6}$`, `left: after joined`). Rule breaks are listed as high-priority problems with Excel row numbers, bad rule lines are reported (with a "did you mean" for misspelt column names) and never stop the check. A `matches` pattern is a JavaScript regular expression you write yourself; patterns that repeat a repeated group, such as `(a+)+`, are refused because they can freeze a check, and a check that still runs longer than two minutes is stopped with a message.
+## Skills this project shows
 
-The page, every message, the summary and the downloaded problem list and change log are available in English and Hindi (switch at the top right, or open the page with `#hi`; Hindi browsers get Hindi by default). Try `examples/sample_beneficiaries_synthetic.csv`, a made-up table (no real people) with defects planted on purpose. Command line: `node cli.js data.csv --tidy tidied.csv`.
+| Area | Evidence in this repository |
+|---|---|
+| Data quality and profiling | Checks for duplicates, impossible values, mixed date conventions, typos (edit distance), outliers (robust z-score), placeholders, coordinates, IDs; blanks reported separately so files do not look falsely bad |
+| Validating against reality | Run on four real public datasets; the first run produced five false alarms, each fixed with a regression test ([details below](#real-public-data)) |
+| Software engineering | Own CSV parser, own `.xlsx` reader (zip and XML, no libraries), encoding detection, background worker, versioned build, CI |
+| Testing and robustness | Planted-defect tests, a workbook saved by real Excel, ~20,000 fuzzed inputs, a decompression-bomb guard, protection against pathological regular expressions |
+| Product and UX | Plain-language findings with "what to do", safe tidy-up with a change log, bilingual interface, accessibility audit (axe-core, WCAG AA contrast) |
+| Honest reporting | A limitations section that states what was and was not tested, including that the Hindi has not yet been reviewed by a native reader |
+
+## Try it in 30 seconds
+
+1. Open the live demo (or open `docs/index.html` locally; it needs no internet).
+2. Press **Try it on a made-up sample**, or drop in your own `.xlsx` / `.csv`.
+3. Read the red "high" items first. Press **हिन्दी** for Hindi.
+
+From the command line: `node cli.js data.csv --tidy tidied.csv`. A made-up practice file is in `examples/sample_beneficiaries_synthetic.csv`.
+
+## Features
+
+- **Plain-words rules:** one rule per line, for example `age: between 0 and 100`, `status: one of Active, Closed, Pending`, `id: unique`, `phone: required`, `email: email`, `joined: date`, `name: max length 50`, `pincode: matches ^\d{6}$`, `left: after joined`. Rule breaks are listed as high-priority problems with Excel row numbers; bad rule lines are reported (with a "did you mean" for misspelt column names) and never stop the check. Patterns that repeat a repeated group, such as `(a+)+`, are refused because they can freeze a check, and a check that still runs longer than two minutes is stopped with a message.
+- **English and Hindi:** the page, every message, the summary and the downloaded problem list and change log (switch at the top right, or open the page with `#hi`; Hindi browsers get Hindi by default).
+- **Excel and CSV:** the first visible sheet of an `.xlsx`; title rows above the table and total rows below it are skipped and reported; row numbers match Excel.
+- **A tidied copy** with only safe fixes, and a change log (below).
 
 ## What it checks
 
@@ -41,7 +71,7 @@ Blank cells are reported but deliberately not counted as "rows with a problem": 
 
 ## How it was tested
 
-`npm test` (Node 18+, no packages) runs 38 tests, and CI runs them on Node 18, 20 and 22:
+`npm test` (Node 18+, no packages) runs 38 tests (the CI workflow runs them on Node 18, 20 and 22):
 - a synthetic table with 15 planted defects: each must be found on the correct row, and nothing else may be flagged at high or medium severity;
 - a clean 400-row table of the kind that trips naive checkers (`Ward 1` vs `Ward 2`, `+91` phone numbers, two common similar-looking categories) must raise no high or medium flags;
 - CSV parsing edge cases (quotes, embedded line breaks, Windows line endings, BOM, semicolon and tab separators); empty and header-only files; 100,000 rows in a few seconds;
@@ -67,7 +97,13 @@ I then ran it on four real public files (none are redistributed here; run `node 
 4. It rated columns with over 20% blanks as errors and counted blanks as bad rows, so every file looked 79 to 100% bad. Blanks are now reported separately.
 5. It called repeated rows "high" in a table with no unique ID, where repeats can be genuine. That is now "medium" with a note.
 
-Honest limits: the `.xlsx` reader has been tested on files from Microsoft Excel (365/2013 desktop) and openpyxl, not LibreOffice or Google Sheets exports. The page ran correctly in Chromium and Firefox (Excel upload, Windows-1252 CSV, 100,000-row paste through the worker, a script-injection probe); Safari/WebKit is untested. Accessibility: automated axe-core audit with no violations on the start and results states, computed AA colour contrast in light and dark, and keyboard order checked; no real screen reader or user with a disability has tested it. The real-user pilot plan is in [PILOT.md](PILOT.md). The Hindi translation was written by me (an AI) and is tested only mechanically (every message exists in both languages with the same numbers; nothing renders as `undefined`): it needs review by a fluent Hindi reader, and a screen reader in Hindi has not been tried. Also, the four real files above were used to tune the checker, so they are not an independent test, and there is no ground truth for what is really wrong in them: I characterised the flagged phone values by their pattern, not by checking each against its source. More datasets, ideally spreadsheets from small organisations that agree to a check, are the next test. The two files that contain staff names and contact numbers were summarised by counts only.
+### Limitations and next steps
+
+- **Excel files:** tested on files from Microsoft Excel (365/2013 desktop) and openpyxl, not on LibreOffice or Google Sheets exports.
+- **Browsers:** ran correctly in Chromium and Firefox (Excel upload, Windows-1252 CSV, 100,000-row paste through the worker, a script-injection probe) and in an emulated phone window; Safari/WebKit and real phones are untested.
+- **Accessibility:** automated axe-core audit with no violations on the start and results states, computed AA colour contrast in light and dark, keyboard order checked. No real screen reader or user with a disability has tested it.
+- **Hindi:** the translation was written by me (an AI) and is tested only mechanically (every message exists in both languages with the same numbers; nothing renders as `undefined`). It needs review by a fluent Hindi reader.
+- **Real users:** none yet. The four real files above were used to tune the checker, so they are not an independent test, and there is no ground truth for what is really wrong in them; I characterised flagged phone values by their pattern, not by checking each against its source. The files that contain staff names and contact numbers were summarised by counts only. The plan for the first real-user pilot is in [PILOT.md](PILOT.md).
 
 ## Build
 
