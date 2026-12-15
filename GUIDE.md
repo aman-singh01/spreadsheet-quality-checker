@@ -30,6 +30,20 @@ Still, keep spreadsheets with personal details (names with phone numbers, ID num
 | **phone number looks wrong** | Not a 10-digit mobile (a digit missing, a landline, or two numbers in one cell) | Check against the source |
 | **ambiguous dates** | 03/04/2024 could be 3 April or 4 March | Write dates as 2024-04-03 so nobody has to guess |
 
+## Your own rules (optional)
+
+The built-in checks cannot know your rules, such as "age must be 18 to 60" or "status must be Active, Closed or Pending". Open **Add your own rules**, press **Insert examples**, edit them, and press **Check again with these rules**. One rule per line:
+
+```
+age: between 0 and 100
+status: one of Active, Closed, Pending
+id: unique
+phone: required
+left: after joined
+```
+
+The box lists all the wording you can use. Anything that breaks a rule appears as a high-priority problem with its spreadsheet rows. If a rule line is misspelt or names a column that does not exist, you are told which line and what it might mean.
+
 ## The tidied copy
 
 Under the summary you can download a cleaned copy and a **change log**. The tidied copy only does things that cannot change meaning (trimming extra spaces, turning "N/A" into an empty cell, using one spelling where only the capital letters or punctuation differed). It never touches your original, and it never "fixes" an age or a date for you. Open the change log (row, column, was, now, why) to review every change.

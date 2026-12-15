@@ -4,7 +4,9 @@ A single web page that checks a spreadsheet (Excel `.xlsx` or CSV) and lists, in
 
 **Your data stays on your computer.** The page has no server and makes no network requests: the file is read in the browser, and a Content-Security-Policy in the page blocks any connection. It also works offline once saved.
 
-`docs/index.html` is the whole tool (one file, no dependencies). Open it in a browser, drop in a spreadsheet, read the list. **New to this? Read [GUIDE.md](GUIDE.md)** (or [GUIDE.hi.md](GUIDE.hi.md) in Hindi), a plain-language guide for non-technical users. The page, every message, the summary and the downloaded problem list and change log are available in English and Hindi (switch at the top right, or open the page with `#hi`; Hindi browsers get Hindi by default). Try `examples/sample_beneficiaries_synthetic.csv`, a made-up table (no real people) with defects planted on purpose. Command line: `node cli.js data.csv --tidy tidied.csv`.
+`docs/index.html` is the whole tool (one file, no dependencies). Open it in a browser, drop in a spreadsheet, read the list. **New to this? Read [GUIDE.md](GUIDE.md)** (or [GUIDE.hi.md](GUIDE.hi.md) in Hindi), a plain-language guide for non-technical users. **Your own rules:** a rules box takes plain-words checks, one per line (`age: between 0 and 100`, `status: one of Active, Closed, Pending`, `id: unique`, `phone: required`, `email: email`, `joined: date`, `name: max length 50`, `pincode: matches ^\d{6}$`, `left: after joined`). Rule breaks are listed as high-priority problems with Excel row numbers, bad rule lines are reported (with a "did you mean" for misspelt column names) and never stop the check. A `matches` pattern is a JavaScript regular expression you write yourself; a pathological pattern can make a check slow, which is why checks run in a background worker.
+
+The page, every message, the summary and the downloaded problem list and change log are available in English and Hindi (switch at the top right, or open the page with `#hi`; Hindi browsers get Hindi by default). Try `examples/sample_beneficiaries_synthetic.csv`, a made-up table (no real people) with defects planted on purpose. Command line: `node cli.js data.csv --tidy tidied.csv`.
 
 ## What it checks
 
@@ -31,7 +33,7 @@ Blank cells are reported but deliberately not counted as "rows with a problem": 
 
 ## How it was tested
 
-`npm test` (Node 18+, no packages) runs 31 tests, and CI runs them on Node 18, 20 and 22:
+`npm test` (Node 18+, no packages) runs 35 tests, and CI runs them on Node 18, 20 and 22:
 - a synthetic table with 15 planted defects: each must be found on the correct row, and nothing else may be flagged at high or medium severity;
 - a clean 400-row table of the kind that trips naive checkers (`Ward 1` vs `Ward 2`, `+91` phone numbers, two common similar-looking categories) must raise no high or medium flags;
 - CSV parsing edge cases (quotes, embedded line breaks, Windows line endings, BOM, semicolon and tab separators); empty and header-only files; 100,000 rows in a few seconds;

@@ -91,6 +91,13 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
     <span class="mute" data-t="sampleNote"></span>
   </div>
   <details class="paste"><summary data-t="pasteSum"></summary><textarea id="paste" placeholder="id,name,age&#10;1,Asha,34&#10;..."></textarea><div class="row"><button id="go" type="button" class="primary" data-t="go"></button></div></details>
+  <details class="paste" id="rulesBox"><summary data-t="rulesSum"></summary>
+    <p class="mute" data-t="rulesIntro"></p>
+    <label class="sr" for="rules" data-t="rulesLabel"></label>
+    <textarea id="rules" spellcheck="false" placeholder="age: between 0 and 100&#10;status: one of Active, Closed, Pending&#10;id: unique"></textarea>
+    <div class="row"><button id="ruleEx" type="button" data-t="rulesEx"></button><button id="ruleGo" type="button" class="primary" data-t="rulesGo" disabled></button><span class="mute" id="rmsg" role="status"></span></div>
+    <div class="scroll"><table id="ruleHelp"></table></div>
+  </details>
   <p id="status" role="status" aria-live="polite"></p>
   <p class="err" id="err" role="alert"></p>
 
@@ -262,6 +269,8 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
       groupKey: (p) => [`${p.pct}% of rows repeat an earlier value, so this looks like a grouping key (one ID, many rows), not a unique ID.`, 'No action needed if each ID is meant to have several rows.'],
       dupId: (p) => [`${p.n} value(s) repeat an ID that appears earlier (and are not whole-row copies).`, 'An ID column should be unique. Check whether two different records share an ID, or one record is entered twice.'],
       natId: () => ['This column looks like it holds a national ID number.', 'Keep this file private; remove the column before sharing. This tool does not upload your data.'],
+      ruleBroken: (p) => [`${p.n} value(s) break your rule "${p.rule}".`, 'Correct the value, or edit the rule if the rule is wrong.'],
+      ruleBad: (p) => [`Rule on line ${p.line} ("${p.text}") could not be used: ${p.why === 'column' ? `there is no column named "${p.col}"${p.hint ? ` (did you mean "${p.hint}"?)` : ''}` : p.why === 'regex' ? 'the pattern after "matches" is not a valid pattern' : 'the wording was not understood'}.`, 'Fix or delete this line in the rules box. Examples: age: between 0 and 100 / status: one of Active, Closed / id: unique'],
       contact: (p) => [`This column holds contact details (${p.kind}).`, 'Keep the file private; remove or mask the column before sharing. This tool does not upload your data.'],
     },
     hi: {
@@ -296,6 +305,8 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
       groupKey: (p) => [`${p.pct}% पंक्तियाँ पहले आ चुका मान दोहराती हैं, इसलिए यह यूनिक आईडी नहीं, बल्कि समूह की कुंजी (एक आईडी, कई पंक्तियाँ) लगती है।`, 'अगर हर आईडी की कई पंक्तियाँ होनी ही हैं तो कुछ करने की ज़रूरत नहीं।'],
       dupId: (p) => [`${p.n} मान ऐसी आईडी दोहराते हैं जो पहले आ चुकी है (और पूरी पंक्ति की नक़ल नहीं हैं)।`, 'आईडी कॉलम यूनिक होना चाहिए। देखें कि दो अलग रिकॉर्ड एक आईडी साझा कर रहे हैं या एक ही रिकॉर्ड दो बार दर्ज है।'],
       natId: () => ['यह कॉलम राष्ट्रीय पहचान संख्या (जैसे आधार) जैसा लगता है।', 'इस फ़ाइल को निजी रखें; साझा करने से पहले यह कॉलम हटा दें। यह टूल आपका डेटा अपलोड नहीं करता।'],
+      ruleBroken: (p) => [`${p.n} मान आपके नियम "${p.rule}" को तोड़ते हैं।`, 'मान सुधारें, या नियम गलत हो तो नियम बदलें।'],
+      ruleBad: (p) => [`पंक्ति ${p.line} का नियम ("${p.text}") इस्तेमाल नहीं हो सका: ${p.why === 'column' ? `"${p.col}" नाम का कोई कॉलम नहीं है${p.hint ? ` (क्या आपका मतलब "${p.hint}" था?)` : ''}` : p.why === 'regex' ? '"matches" के बाद का पैटर्न मान्य नहीं है' : 'शब्द-रचना समझ में नहीं आई'}।`, 'नियम-बॉक्स में इस पंक्ति को सुधारें या हटाएँ। उदाहरण: age: between 0 and 100 / status: one of Active, Closed / id: unique'],
       contact: (p) => [`यह कॉलम संपर्क जानकारी (${p.kind === 'email' ? 'ईमेल' : 'फ़ोन'}) रखता है।`, 'फ़ाइल को निजी रखें; साझा करने से पहले कॉलम हटाएँ या छिपाएँ। यह टूल आपका डेटा अपलोड नहीं करता।'],
     },
   };
@@ -308,7 +319,7 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
     'unreadable date': 'न पढ़ी जा सकने वाली तारीख़', 'ambiguous dates': 'अस्पष्ट तारीख़ें', 'mixed date conventions': 'तारीख़ का मिला-जुला क्रम',
     'impossible date': 'असंभव तारीख़', 'date in the future': 'भविष्य की तारीख़', 'mixed date formats': 'तारीख़ के मिले-जुले रूप', 'implausible age': 'असंभव उम्र',
     'invalid email': 'अमान्य ईमेल', 'same value written differently': 'एक ही मान अलग-अलग लिखा', 'possible typo': 'संभावित टाइपो', 'constant column': 'स्थिर कॉलम',
-    'ID repeats in most rows': 'आईडी ज़्यादातर पंक्तियों में दोहराई', 'duplicate ID': 'दोहराई गई आईडी', 'personal data': 'निजी जानकारी',
+    'ID repeats in most rows': 'आईडी ज़्यादातर पंक्तियों में दोहराई', 'rule broken': 'आपका नियम टूटा', 'rule problem': 'नियम में समस्या', 'duplicate ID': 'दोहराई गई आईडी', 'personal data': 'निजी जानकारी',
   };
   const KINDS_HI = { text: 'टेक्स्ट', coordinate: 'निर्देशांक', phone: 'फ़ोन', code: 'कोड', number: 'संख्या', date: 'तारीख़', email: 'ईमेल', 'two values': 'दो मान', category: 'श्रेणी' };
   const SEV = { en: { high: 'high', medium: 'medium', low: 'low', info: 'info' }, hi: { high: 'ज़रूरी', medium: 'देखें', low: 'छोटा सुधार', info: 'जानकारी' } };
@@ -331,6 +342,90 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
   }
   const whyText = (w, lang) => (isHi(lang) ? w.split(', ').map((x) => LOGWHY_HI[x] || x).join(', ') : w);
   const makeErr = (code, message) => { const e = new Error(message); e.code = code; return e; };
+
+  /* ---------------- your own rules, written in plain words ----------------
+   *   age: between 0 and 100          status: one of Active, Closed, Pending     phone: required
+   *   id: unique                      email: email                               joined: date
+   *   amount: at least 0              name: max length 50                        pincode: matches ^\d{6}$
+   *   end_date: after start_date      "Date of birth": before joined
+   * One rule per line; lines starting with # are notes. Blank cells pass every rule except "required". */
+  const RULE_NUM = '(-?\\d[\\d,]*\\.?\\d*|-?\\.\\d+)';
+  const numArg = (s) => Number(String(s).replace(/,/g, ''));
+  function parseRules(text) {
+    const rules = [], errors = [];
+    String(text || '').split(/\r?\n/).forEach((raw, idx) => {
+      const line = raw.trim(), ln = idx + 1;
+      if (!line || line[0] === '#') return;
+      let col, spec, m = /^"([^"]+)"\s*:\s*(.+)$/.exec(line) || /^([^:]+?)\s*:\s*(.+)$/.exec(line);
+      if (!m) return errors.push({ line: ln, text: line, why: 'syntax' });
+      col = m[1].trim(); spec = m[2].trim();
+      const low = spec.toLowerCase().replace(/\s+/g, ' '), base = { line: ln, text: line, col };
+      let r;
+      if (low === 'required') r = { kind: 'required' };
+      else if (low === 'unique') r = { kind: 'unique' };
+      else if (low === 'number') r = { kind: 'number' };
+      else if (low === 'whole number' || low === 'integer') r = { kind: 'integer' };
+      else if (low === 'date') r = { kind: 'date' };
+      else if (low === 'email') r = { kind: 'email' };
+      else if ((m = /^(?:one of|in)\s+(.+)$/.exec(spec.replace(/\s+/g, ' ')) )) {
+        const list = [...m[1].matchAll(/\s*(?:"([^"]*)"|([^,"]+))\s*(?:,|$)/g)].map((x) => (x[1] !== undefined ? x[1] : x[2]).trim()).filter((x) => x !== '');
+        r = list.length ? { kind: 'oneof', list: new Set(list.map((x) => x.toLowerCase())) } : null;
+      } else if ((m = new RegExp('^(?:number )?between ' + RULE_NUM + ' and ' + RULE_NUM + '$').exec(low))) r = { kind: 'between', lo: numArg(m[1]), hi: numArg(m[2]) };
+      else if ((m = new RegExp('^at least ' + RULE_NUM + '$').exec(low))) r = { kind: 'min', lo: numArg(m[1]) };
+      else if ((m = new RegExp('^at most ' + RULE_NUM + '$').exec(low))) r = { kind: 'max', hi: numArg(m[1]) };
+      else if ((m = /^(max|min)(?:imum)? length (\d+)$/.exec(low))) r = { kind: m[1] + 'len', n: +m[2] };
+      else if ((m = /^matches\s+(.+)$/i.exec(spec))) {
+        try { if (m[1].length > 200) throw new Error('long'); r = { kind: 'regex', re: new RegExp(m[1]) }; } catch (e) { return errors.push({ line: ln, text: line, why: 'regex' }); }
+      } else if ((m = /^(on or after|on or before|after|before)\s+"?([^"]+?)"?$/i.exec(spec.replace(/\s+/g, ' ')))) r = { kind: 'order', op: m[1].toLowerCase(), other: m[2].trim() };
+      if (!r) return errors.push({ line: ln, text: line, why: 'syntax' });
+      rules.push(Object.assign(base, r));
+    });
+    return { rules, errors };
+  }
+  const ordDate = (s) => { const d = dateShape(s); if (!d) return null; const day = d.kind === 'xxy' ? d.a : d.d, mon = d.kind === 'xxy' ? d.b : d.m; return validYMD(d.y, mon, day) ? d.y * 10000 + mon * 100 + day : null; };
+  /* returns indexes (into `keep`) that break the rule; getCol(name) -> column index or -1 */
+  function checkRule(rule, c, keep, data, colOf) {
+    const val = (i) => (data[i][c] === undefined ? '' : data[i][c]).trim();
+    const bad = [], isBlank = (v) => v === '';
+    for (const i of keep) {
+      const v = val(i);
+      if (rule.kind === 'required') { if (isBlank(v) || MISSING.has(v.toLowerCase())) bad.push(i); continue; }
+      if (isBlank(v)) continue;
+      let ok = true;
+      switch (rule.kind) {
+        case 'number': ok = parseNum(v) !== null; break;
+        case 'integer': { const n = parseNum(v); ok = n !== null && Number.isInteger(n); break; }
+        case 'date': ok = ordDate(v) !== null; break;
+        case 'email': ok = /^[^\s@,;]+@[^\s@,;]+\.[A-Za-z]{2,}$/.test(v); break;
+        case 'oneof': ok = rule.list.has(v.toLowerCase()); break;
+        case 'between': { const n = parseNum(v); ok = n !== null && n >= rule.lo && n <= rule.hi; break; }
+        case 'min': { const n = parseNum(v); ok = n !== null && n >= rule.lo; break; }
+        case 'max': { const n = parseNum(v); ok = n !== null && n <= rule.hi; break; }
+        case 'maxlen': ok = [...v].length <= rule.n; break;
+        case 'minlen': ok = [...v].length >= rule.n; break;
+        case 'regex': ok = rule.re.test(v); break;
+        case 'order': {
+          const o = (data[i][rule.oc] === undefined ? '' : data[i][rule.oc]).trim();
+          const a = ordDate(v), b = isBlank(o) ? null : ordDate(o);
+          if (isBlank(o)) break; // nothing to compare with
+          ok = a !== null && b !== null && (rule.op === 'after' ? a > b : rule.op === 'before' ? a < b : rule.op === 'on or after' ? a >= b : a <= b);
+          break;
+        }
+        default: break;
+      }
+      if (!ok) bad.push(i);
+    }
+    if (rule.kind === 'unique') {
+      const seen = new Map(); bad.length = 0;
+      for (const i of keep) { const v = val(i); if (isBlank(v)) continue; if (seen.has(v)) bad.push(i); else seen.set(v, i); }
+    }
+    return bad;
+  }
+  function closest(name, header) {
+    let best = null, bd = 3;
+    for (const h of header) { const d = lev(h.toLowerCase(), name.toLowerCase(), 3); if (d < bd) { bd = d; best = h; } }
+    return best;
+  }
 
   /* ---------------- analysis ---------------- */
   function analyze(text, opts = {}) {
@@ -564,13 +659,36 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
       columns.push(col);
     }
 
+    // user-written rules
+    let ruleInfo = null;
+    if (opts.rules && String(opts.rules).trim()) {
+      const { rules, errors } = parseRules(opts.rules), find = (n) => header.findIndex((h) => h.toLowerCase() === String(n).toLowerCase());
+      let broken = 0;
+      for (const rule of rules) {
+        const c = find(rule.col);
+        if (c < 0) { errors.push({ line: rule.line, text: rule.text, why: 'column', col: rule.col, hint: closest(rule.col, header) }); continue; }
+        if (rule.kind === 'order') {
+          rule.oc = find(rule.other);
+          if (rule.oc < 0) { errors.push({ line: rule.line, text: rule.text, why: 'column', col: rule.other, hint: closest(rule.other, header) }); continue; }
+        }
+        const bad = checkRule(rule, c, keep, data);
+        if (bad.length) {
+          broken++;
+          add('high', 'rule broken', header[c], 'ruleBroken', { n: bad.length, rule: rule.text }, bad.map((i) => ({ row: i + 2 + OFF, value: (data[i][c] === undefined ? '' : data[i][c]) || '(blank)' })));
+          columns[c].issues++; bad.forEach((i) => flag(i + 2 + OFF));
+        }
+      }
+      errors.sort((a, b) => a.line - b.line).forEach((e) => add('medium', 'rule problem', null, 'ruleBad', e, []));
+      ruleInfo = { count: rules.length, broken, errors: errors.length };
+    }
+
     const affected = [...rowFlags.keys()].length;
     const bySev = { high: 0, medium: 0, low: 0, info: 0 };
     issues.forEach((i) => bySev[i.sev]++);
     const order = { high: 0, medium: 1, low: 2, info: 3 };
     issues.sort((a, b) => order[a.sev] - order[b.sev] || b.count - a.count);
     const cellsTotal = columns.reduce((a, c) => a + c.n, 0), cellsBlank = columns.reduce((a, c) => a + c.blank, 0);
-    const summary = { rows: nrow, truncatedFrom, cols: ncol, delim, bySev, affectedRows: affected, affectedShare: nrow ? affected / nrow : 0, blankShare: cellsTotal ? cellsBlank / cellsTotal : 0 };
+    const summary = { rules: ruleInfo, rows: nrow, truncatedFrom, cols: ncol, delim, bySev, affectedRows: affected, affectedShare: nrow ? affected / nrow : 0, blankShare: cellsTotal ? cellsBlank / cellsTotal : 0 };
     return { issues, columns, summary };
   }
 
@@ -788,7 +906,7 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
     return rows.map((r) => r.map((v) => (/[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v)).join(',')).join('\n');
   }
 
-  return { analyze, parseCSV, plainSummary, issuesCSV, sampleCSV, clean, logCSV, decodeBuffer, readWorkbook, localize, kindLabel, sevLabel, cellText, whyText, MSG, TYPES_HI };
+  return { analyze, parseCSV, plainSummary, issuesCSV, sampleCSV, clean, logCSV, decodeBuffer, readWorkbook, parseRules, localize, kindLabel, sevLabel, cellText, whyText, MSG, TYPES_HI };
 });
 
 </script>
@@ -844,6 +962,14 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
         damaged: 'This workbook file is damaged.', tooLarge: 'A part of this workbook is too large when unpacked.', compression: 'This workbook uses a compression method that is not supported.',
         noSheet: 'Could not find the first sheet inside the workbook.', noSheets: 'The workbook has no sheets.', sheetLarge: 'The sheet is too large.',
       },
+      rulesSum: 'Add your own rules (optional)', rulesLabel: 'Your rules, one per line',
+      rulesIntro: 'Tell the checker what is allowed in your data, in plain words, one rule per line. Anything that breaks a rule is listed as a high-priority problem.',
+      rulesEx: 'Insert examples', rulesGo: 'Check again with these rules', rulesNeed: 'Check a file first, then press this.',
+      rulesNote: (c, b, e) => `Your rules: ${c} used, ${b} broken${e ? ', ' + e + ' could not be used' : ''}.`,
+      rhCap: 'Rule wording you can use', rhRule: 'Write', rhMeans: 'Meaning',
+      rh: [['age: between 0 and 100', 'a number in this range'], ['amount: at least 0   /   amount: at most 5000', 'a minimum or a maximum'], ['status: one of Active, Closed, Pending', 'only these values (capital letters do not matter)'], ['phone: required', 'must not be blank'], ['id: unique', 'no repeats'], ['joined: date   /   email: email   /   qty: whole number   /   fee: number', 'the right kind of value'], ['name: max length 50   /   name: min length 2', 'text length'], ['pincode: matches ^\\d{6}$', 'a pattern (regular expression)'], ['left: after joined   /   joined: before left', 'date order between two columns (also: on or after, on or before)'], ['# a note to yourself', 'lines starting with # are ignored']],
+      rhFoot: 'Blank cells pass every rule except "required". Column names are not case-sensitive; put quotes around a name that contains a colon. The words (between, one of, required...) stay in English in both languages.',
+      exampleRules: 'age: between 0 and 100\nstatus: one of Active, Closed, Pending\nid: unique\nphone: required\n# end date must come after the start date\nend_date: after start_date',
       sampleName: 'sample_beneficiaries.csv (made-up data)', pastedName: 'pasted data',
     },
     hi: {
@@ -888,6 +1014,14 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
         damaged: 'यह वर्कबुक फ़ाइल खराब है।', tooLarge: 'इस वर्कबुक का एक हिस्सा खोलने पर बहुत बड़ा हो जाता है।', compression: 'यह वर्कबुक ऐसी संपीड़न विधि इस्तेमाल करती है जो समर्थित नहीं है।',
         noSheet: 'वर्कबुक में पहली शीट नहीं मिली।', noSheets: 'वर्कबुक में कोई शीट नहीं है।', sheetLarge: 'शीट बहुत बड़ी है।',
       },
+      rulesSum: 'अपने नियम जोड़ें (वैकल्पिक)', rulesLabel: 'आपके नियम, हर पंक्ति में एक',
+      rulesIntro: 'सरल शब्दों में चेकर को बताएँ कि आपके डेटा में क्या मान्य है, हर पंक्ति में एक नियम। जो भी नियम तोड़ेगा वह ऊँची प्राथमिकता की समस्या के रूप में दिखेगा।',
+      rulesEx: 'उदाहरण डालें', rulesGo: 'इन नियमों से दोबारा जाँचें', rulesNeed: 'पहले कोई फ़ाइल जाँचें, फिर इसे दबाएँ।',
+      rulesNote: (c, b, e) => `आपके नियम: ${c} इस्तेमाल हुए, ${b} टूटे${e ? ', ' + e + ' इस्तेमाल नहीं हो सके' : ''}।`,
+      rhCap: 'नियम लिखने के तरीके', rhRule: 'लिखें', rhMeans: 'मतलब',
+      rh: [['age: between 0 and 100', 'इस सीमा के भीतर की संख्या'], ['amount: at least 0   /   amount: at most 5000', 'न्यूनतम या अधिकतम'], ['status: one of Active, Closed, Pending', 'सिर्फ़ यही मान (बड़े-छोटे अक्षर का फ़र्क़ नहीं)'], ['phone: required', 'खाली नहीं होना चाहिए'], ['id: unique', 'कोई दोहराव नहीं'], ['joined: date   /   email: email   /   qty: whole number   /   fee: number', 'सही प्रकार का मान'], ['name: max length 50   /   name: min length 2', 'टेक्स्ट की लंबाई'], ['pincode: matches ^\\d{6}$', 'एक पैटर्न (रेगुलर एक्सप्रेशन)'], ['left: after joined   /   joined: before left', 'दो कॉलम के बीच तारीख़ का क्रम (on or after, on or before भी चलते हैं)'], ['# अपने लिए नोट', '# से शुरू होने वाली पंक्तियाँ अनदेखी की जाती हैं']],
+      rhFoot: 'खाली सेल "required" को छोड़कर हर नियम पास करते हैं। कॉलम के नाम में अक्षर-रूप (बड़े/छोटे) मायने नहीं रखता; जिस नाम में कोलन (:) हो उसे उद्धरण चिह्नों में लिखें। शब्द (between, one of, required...) दोनों भाषाओं में अंग्रेज़ी में ही रहते हैं।',
+      exampleRules: 'age: between 0 and 100\nstatus: one of Active, Closed, Pending\nid: unique\nphone: required\n# समाप्ति तारीख़ शुरुआत के बाद होनी चाहिए\nend_date: after start_date',
       sampleName: 'sample_beneficiaries.csv (काल्पनिक डेटा)', pastedName: 'पेस्ट किया डेटा',
     },
   };
@@ -928,7 +1062,7 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
     });
   }
   let busyKey = null, errFn = null;
-  const busy = (key) => { busyKey = key || null; $('status').textContent = key ? t(key) : ''; $('status').classList.toggle('busy', !!key); document.querySelectorAll('button').forEach((b) => { b.disabled = !!key; }); };
+  const busy = (key) => { busyKey = key || null; $('status').textContent = key ? t(key) : ''; $('status').classList.toggle('busy', !!key); document.querySelectorAll('button').forEach((b) => { b.disabled = !!key; }); if (!key) { $('ruleGo').disabled = !last; $('ruleGo').title = last ? '' : t('rulesNeed'); } };
   const fail = (fn) => { busy(''); errFn = fn; $('err').textContent = fn(); };
 
   function noteText() {
@@ -948,7 +1082,7 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
     const r = last, name = lastName, s = r.summary, sev = s.bySev;
     $('out').hidden = false;
     $('fname').textContent = name;
-    $('note').textContent = [noteText(), s.truncatedFrom ? t('truncated', s.truncatedFrom, s.rows) : ''].filter(Boolean).join(' ');
+    $('note').textContent = [noteText(), s.rules ? t('rulesNote', s.rules.count, s.rules.broken, s.rules.errors) : '', s.truncatedFrom ? t('truncated', s.truncatedFrom, s.rows) : ''].filter(Boolean).join(' ');
     $('kpis').innerHTML = [
       [fmt(s.rows), t('rows')], [s.cols, t('cols')],
       [(s.affectedShare * 100).toFixed(1) + '%', t('kAff')],
@@ -983,9 +1117,9 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
     $('err').textContent = ''; errFn = null;
     busy('checking');
     try {
-      const r = await work('analyze', { text, opts: { rowOffset: offset } });
+      const r = await work('analyze', { text, opts: { rowOffset: offset, rules: $('rules').value } });
       if (r.empty || !r.summary.rows) { $('out').hidden = true; last = null; return fail(() => t('noRows')); }
-      last = r; lastText = text; lastName = name; lastOffset = offset; lastNote = note; $('cmsg').textContent = '';
+      $('ruleGo').disabled = false; last = r; lastText = text; lastName = name; lastOffset = offset; lastNote = note; $('cmsg').textContent = '';
       busy('');
       render(); reveal();
     } catch (e) { fail(() => t('cantCheck', errText(e))); }
@@ -1009,8 +1143,9 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
     document.documentElement.lang = lang; document.title = t('title');
     document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t(el.dataset.t); });
     $('paste').setAttribute('aria-label', t('pasteLabel'));
+    $('ruleHelp').innerHTML = `<caption class="sr">${esc(t('rhCap'))}</caption><tr><th scope="col">${esc(t('rhRule'))}</th><th scope="col">${esc(t('rhMeans'))}</th></tr>` + T[lang].rh.map((x) => `<tr><td class="val">${esc(x[0])}</td><td>${esc(x[1])}</td></tr>`).join('') + `<tr><td colspan="2" class="mute">${esc(t('rhFoot'))}</td></tr>`;
     $('foot1').innerHTML = t('foot1', pill('high'), pill('medium'), pill('low'));
-    $('foot2').innerHTML = t('foot2', '1.1.0', '<a href="https://github.com/aman-singh01/spreadsheet-quality-checker" target="_blank" rel="noopener">');
+    $('foot2').innerHTML = t('foot2', '1.2.0', '<a href="https://github.com/aman-singh01/spreadsheet-quality-checker" target="_blank" rel="noopener">');
     $('l-en').setAttribute('aria-pressed', String(lang === 'en')); $('l-hi').setAttribute('aria-pressed', String(lang === 'hi'));
     if (busyKey) $('status').textContent = t(busyKey);
     if (errFn) $('err').textContent = errFn();
@@ -1023,6 +1158,8 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
   $('l-hi').addEventListener('click', () => setLang('hi'));
   applyLang(/^#hi\b/.test(location.hash) || (!location.hash && /^hi\b/i.test(navigator.language || '')) ? 'hi' : 'en');
 
+  $('ruleEx').addEventListener('click', () => { if (!$('rules').value.trim()) $('rules').value = t('exampleRules').replace(/\\n/g, '\n'); $('rules').focus(); });
+  $('ruleGo').addEventListener('click', () => { if (lastText) check(lastText, lastName, lastOffset, lastNote); });
   $('file').addEventListener('change', (e) => { readFile(e.target.files[0]); e.target.value = ''; });
   const drop = $('drop');
   ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));

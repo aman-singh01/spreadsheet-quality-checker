@@ -269,7 +269,7 @@ test('Hindi catalog has every message the English one has, with the same numbers
   assert.deepEqual(Object.keys(DQ.MSG.hi).sort(), Object.keys(DQ.MSG.en).sort());
   for (const key of Object.keys(DQ.MSG.en)) {
     for (const variant of [{}, { level: 'mostly' }, { level: 'small' }, { key: false }, { kind: 'phone' }, { more: false }]) {
-      const p = Object.assign({}, PARAMS, variant), en = DQ.MSG.en[key](p), hi = DQ.MSG.hi[key](p);
+      const p = Object.assign({}, PARAMS, key === 'ruleBad' ? { why: 'column', line: 3, text: 'agee: required', col: 'agee', hint: 'age' } : {}, { rule: 'age: between 0 and 100' }, variant), en = DQ.MSG.en[key](p), hi = DQ.MSG.hi[key](p);
       for (const m of [...en, ...hi]) assert.ok(!/undefined|NaN|\[object/.test(m), key + ': ' + m);
       assert.ok(DEVANAGARI.test(hi[0]) && DEVANAGARI.test(hi[1]), key + ' must be translated');
       assert.equal(digitsOf(hi[0]), digitsOf(en[0]), key + ': numbers differ between English and Hindi');
@@ -311,4 +311,55 @@ test('Hindi labels for generated cell values and column kinds', () => {
 
 test('workbook errors carry a code the page can translate', async () => {
   await assert.rejects(() => DQ.readWorkbook(new TextEncoder().encode('not a zip at all, just text').buffer), (e) => e.code === 'notXlsx');
+});
+
+// ---------- your own rules ----------
+const RCSV = 'id,name,age,status,joined,left,email,pin\n1,Asha,34,Active,2024-01-05,2024-06-01,a@b.co,110001\n2,Ravi,250,Closd,2024-02-01,2023-12-01,bad,1100\n2,,,Pending,05/03/2024,,m@x.org,110002\n';
+const ruleRows = (rules, type = 'rule broken') => DQ.analyze(RCSV, { rules }).issues.filter((i) => i.type === type).map((i) => [i.col, i.cells.map((c) => c.row)]);
+
+test('rules: ranges, allowed values, unique, required, email, pattern, date order, lengths', () => {
+  assert.deepEqual(ruleRows('age: between 0 and 100'), [['age', [3]]]);
+  assert.deepEqual(ruleRows('age: at most 40'), [['age', [3]]]);
+  assert.deepEqual(ruleRows('age: at least 40'), [['age', [2]]]);
+  assert.deepEqual(ruleRows('status: one of active, CLOSED, Pending'), [['status', [3]]]);
+  assert.deepEqual(ruleRows('status: one of "Active", "Closed", "Pending"'), [['status', [3]]]);
+  assert.deepEqual(ruleRows('id: unique'), [['id', [4]]]);
+  assert.deepEqual(ruleRows('name: required'), [['name', [4]]]);
+  assert.deepEqual(ruleRows('email: email'), [['email', [3]]]);
+  assert.deepEqual(ruleRows('pin: matches ^\\d{6}$'), [['pin', [3]]]);
+  assert.deepEqual(ruleRows('left: after joined'), [['left', [3]]]);
+  assert.deepEqual(ruleRows('left: on or before joined'), [['left', [2]]]);
+  assert.deepEqual(ruleRows('name: max length 3'), [['name', [2, 3]]]);
+  assert.deepEqual(ruleRows('name: max length 4'), []);
+  assert.deepEqual(ruleRows('name: min length 5'), [['name', [2, 3]]]);
+  assert.deepEqual(ruleRows('age: whole number'), []);
+  assert.deepEqual(ruleRows('joined: date'), []);
+});
+
+test('rules: blank cells pass everything except required; rows match the sheet; broken rows count as affected', () => {
+  assert.deepEqual(ruleRows('age: between 0 and 100\nage: number'), [['age', [3]]]);
+  const withOffset = DQ.analyze(RCSV, { rules: 'age: between 0 and 100', rowOffset: 4 });
+  assert.deepEqual(withOffset.issues.find((i) => i.type === 'rule broken').cells.map((c) => c.row), [7]);
+  const without = DQ.analyze('a,b\n1,x\n2,y\n3,z\n').summary.affectedRows;
+  const withRule = DQ.analyze('a,b\n1,x\n2,y\n3,z\n', { rules: 'a: at most 1' }).summary;
+  assert.equal(without, 0); assert.equal(withRule.affectedRows, 2); assert.deepEqual(withRule.rules, { count: 1, broken: 1, errors: 0 });
+});
+
+test('rules: bad lines are reported, never crash, and good rules still run', () => {
+  const r = DQ.analyze(RCSV, { rules: '# note\nagee: required\noops\npin: matches (\nleft: after nothere\nage: between 0 and 100\n"status": one of A' });
+  const bad = r.issues.filter((i) => i.type === 'rule problem');
+  assert.deepEqual(bad.map((i) => [i.p.line, i.p.why]), [[2, 'column'], [3, 'syntax'], [4, 'regex'], [5, 'column']]);
+  assert.equal(bad[0].p.hint, 'age');
+  assert.ok(bad[0].msg.includes('did you mean "age"'));
+  assert.ok(r.issues.some((i) => i.type === 'rule broken' && i.col === 'age'));
+  assert.ok(r.issues.some((i) => i.type === 'rule broken' && i.col === 'status'));
+  assert.ok(DQ.analyze(RCSV, { rules: '   \n\n' }).summary.rules === null);
+});
+
+test('rules: results are available in Hindi with the same numbers', () => {
+  const r = DQ.analyze(RCSV, { rules: 'age: between 0 and 100\nagee: required\noops' });
+  for (const i of r.issues.filter((x) => x.type === 'rule broken' || x.type === 'rule problem')) {
+    const h = DQ.localize(i, 'hi'); assert.ok(DEVANAGARI.test(h.type + h.msg + h.fix)); assert.equal(digitsOf(h.msg), digitsOf(i.msg));
+  }
+  assert.ok(DQ.plainSummary(r, 'x.csv', 'hi').includes('आपके नियम'));
 });

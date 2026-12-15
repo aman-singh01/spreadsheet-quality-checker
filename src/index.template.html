@@ -91,6 +91,13 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
     <span class="mute" data-t="sampleNote"></span>
   </div>
   <details class="paste"><summary data-t="pasteSum"></summary><textarea id="paste" placeholder="id,name,age&#10;1,Asha,34&#10;..."></textarea><div class="row"><button id="go" type="button" class="primary" data-t="go"></button></div></details>
+  <details class="paste" id="rulesBox"><summary data-t="rulesSum"></summary>
+    <p class="mute" data-t="rulesIntro"></p>
+    <label class="sr" for="rules" data-t="rulesLabel"></label>
+    <textarea id="rules" spellcheck="false" placeholder="age: between 0 and 100&#10;status: one of Active, Closed, Pending&#10;id: unique"></textarea>
+    <div class="row"><button id="ruleEx" type="button" data-t="rulesEx"></button><button id="ruleGo" type="button" class="primary" data-t="rulesGo" disabled></button><span class="mute" id="rmsg" role="status"></span></div>
+    <div class="scroll"><table id="ruleHelp"></table></div>
+  </details>
   <p id="status" role="status" aria-live="polite"></p>
   <p class="err" id="err" role="alert"></p>
 
@@ -176,6 +183,14 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
         damaged: 'This workbook file is damaged.', tooLarge: 'A part of this workbook is too large when unpacked.', compression: 'This workbook uses a compression method that is not supported.',
         noSheet: 'Could not find the first sheet inside the workbook.', noSheets: 'The workbook has no sheets.', sheetLarge: 'The sheet is too large.',
       },
+      rulesSum: 'Add your own rules (optional)', rulesLabel: 'Your rules, one per line',
+      rulesIntro: 'Tell the checker what is allowed in your data, in plain words, one rule per line. Anything that breaks a rule is listed as a high-priority problem.',
+      rulesEx: 'Insert examples', rulesGo: 'Check again with these rules', rulesNeed: 'Check a file first, then press this.',
+      rulesNote: (c, b, e) => `Your rules: ${c} used, ${b} broken${e ? ', ' + e + ' could not be used' : ''}.`,
+      rhCap: 'Rule wording you can use', rhRule: 'Write', rhMeans: 'Meaning',
+      rh: [['age: between 0 and 100', 'a number in this range'], ['amount: at least 0   /   amount: at most 5000', 'a minimum or a maximum'], ['status: one of Active, Closed, Pending', 'only these values (capital letters do not matter)'], ['phone: required', 'must not be blank'], ['id: unique', 'no repeats'], ['joined: date   /   email: email   /   qty: whole number   /   fee: number', 'the right kind of value'], ['name: max length 50   /   name: min length 2', 'text length'], ['pincode: matches ^\\d{6}$', 'a pattern (regular expression)'], ['left: after joined   /   joined: before left', 'date order between two columns (also: on or after, on or before)'], ['# a note to yourself', 'lines starting with # are ignored']],
+      rhFoot: 'Blank cells pass every rule except "required". Column names are not case-sensitive; put quotes around a name that contains a colon. The words (between, one of, required...) stay in English in both languages.',
+      exampleRules: 'age: between 0 and 100\nstatus: one of Active, Closed, Pending\nid: unique\nphone: required\n# end date must come after the start date\nend_date: after start_date',
       sampleName: 'sample_beneficiaries.csv (made-up data)', pastedName: 'pasted data',
     },
     hi: {
@@ -220,6 +235,14 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
         damaged: 'यह वर्कबुक फ़ाइल खराब है।', tooLarge: 'इस वर्कबुक का एक हिस्सा खोलने पर बहुत बड़ा हो जाता है।', compression: 'यह वर्कबुक ऐसी संपीड़न विधि इस्तेमाल करती है जो समर्थित नहीं है।',
         noSheet: 'वर्कबुक में पहली शीट नहीं मिली।', noSheets: 'वर्कबुक में कोई शीट नहीं है।', sheetLarge: 'शीट बहुत बड़ी है।',
       },
+      rulesSum: 'अपने नियम जोड़ें (वैकल्पिक)', rulesLabel: 'आपके नियम, हर पंक्ति में एक',
+      rulesIntro: 'सरल शब्दों में चेकर को बताएँ कि आपके डेटा में क्या मान्य है, हर पंक्ति में एक नियम। जो भी नियम तोड़ेगा वह ऊँची प्राथमिकता की समस्या के रूप में दिखेगा।',
+      rulesEx: 'उदाहरण डालें', rulesGo: 'इन नियमों से दोबारा जाँचें', rulesNeed: 'पहले कोई फ़ाइल जाँचें, फिर इसे दबाएँ।',
+      rulesNote: (c, b, e) => `आपके नियम: ${c} इस्तेमाल हुए, ${b} टूटे${e ? ', ' + e + ' इस्तेमाल नहीं हो सके' : ''}।`,
+      rhCap: 'नियम लिखने के तरीके', rhRule: 'लिखें', rhMeans: 'मतलब',
+      rh: [['age: between 0 and 100', 'इस सीमा के भीतर की संख्या'], ['amount: at least 0   /   amount: at most 5000', 'न्यूनतम या अधिकतम'], ['status: one of Active, Closed, Pending', 'सिर्फ़ यही मान (बड़े-छोटे अक्षर का फ़र्क़ नहीं)'], ['phone: required', 'खाली नहीं होना चाहिए'], ['id: unique', 'कोई दोहराव नहीं'], ['joined: date   /   email: email   /   qty: whole number   /   fee: number', 'सही प्रकार का मान'], ['name: max length 50   /   name: min length 2', 'टेक्स्ट की लंबाई'], ['pincode: matches ^\\d{6}$', 'एक पैटर्न (रेगुलर एक्सप्रेशन)'], ['left: after joined   /   joined: before left', 'दो कॉलम के बीच तारीख़ का क्रम (on or after, on or before भी चलते हैं)'], ['# अपने लिए नोट', '# से शुरू होने वाली पंक्तियाँ अनदेखी की जाती हैं']],
+      rhFoot: 'खाली सेल "required" को छोड़कर हर नियम पास करते हैं। कॉलम के नाम में अक्षर-रूप (बड़े/छोटे) मायने नहीं रखता; जिस नाम में कोलन (:) हो उसे उद्धरण चिह्नों में लिखें। शब्द (between, one of, required...) दोनों भाषाओं में अंग्रेज़ी में ही रहते हैं।',
+      exampleRules: 'age: between 0 and 100\nstatus: one of Active, Closed, Pending\nid: unique\nphone: required\n# समाप्ति तारीख़ शुरुआत के बाद होनी चाहिए\nend_date: after start_date',
       sampleName: 'sample_beneficiaries.csv (काल्पनिक डेटा)', pastedName: 'पेस्ट किया डेटा',
     },
   };
@@ -260,7 +283,7 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
     });
   }
   let busyKey = null, errFn = null;
-  const busy = (key) => { busyKey = key || null; $('status').textContent = key ? t(key) : ''; $('status').classList.toggle('busy', !!key); document.querySelectorAll('button').forEach((b) => { b.disabled = !!key; }); };
+  const busy = (key) => { busyKey = key || null; $('status').textContent = key ? t(key) : ''; $('status').classList.toggle('busy', !!key); document.querySelectorAll('button').forEach((b) => { b.disabled = !!key; }); if (!key) { $('ruleGo').disabled = !last; $('ruleGo').title = last ? '' : t('rulesNeed'); } };
   const fail = (fn) => { busy(''); errFn = fn; $('err').textContent = fn(); };
 
   function noteText() {
@@ -280,7 +303,7 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
     const r = last, name = lastName, s = r.summary, sev = s.bySev;
     $('out').hidden = false;
     $('fname').textContent = name;
-    $('note').textContent = [noteText(), s.truncatedFrom ? t('truncated', s.truncatedFrom, s.rows) : ''].filter(Boolean).join(' ');
+    $('note').textContent = [noteText(), s.rules ? t('rulesNote', s.rules.count, s.rules.broken, s.rules.errors) : '', s.truncatedFrom ? t('truncated', s.truncatedFrom, s.rows) : ''].filter(Boolean).join(' ');
     $('kpis').innerHTML = [
       [fmt(s.rows), t('rows')], [s.cols, t('cols')],
       [(s.affectedShare * 100).toFixed(1) + '%', t('kAff')],
@@ -315,9 +338,9 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
     $('err').textContent = ''; errFn = null;
     busy('checking');
     try {
-      const r = await work('analyze', { text, opts: { rowOffset: offset } });
+      const r = await work('analyze', { text, opts: { rowOffset: offset, rules: $('rules').value } });
       if (r.empty || !r.summary.rows) { $('out').hidden = true; last = null; return fail(() => t('noRows')); }
-      last = r; lastText = text; lastName = name; lastOffset = offset; lastNote = note; $('cmsg').textContent = '';
+      $('ruleGo').disabled = false; last = r; lastText = text; lastName = name; lastOffset = offset; lastNote = note; $('cmsg').textContent = '';
       busy('');
       render(); reveal();
     } catch (e) { fail(() => t('cantCheck', errText(e))); }
@@ -341,6 +364,7 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
     document.documentElement.lang = lang; document.title = t('title');
     document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t(el.dataset.t); });
     $('paste').setAttribute('aria-label', t('pasteLabel'));
+    $('ruleHelp').innerHTML = `<caption class="sr">${esc(t('rhCap'))}</caption><tr><th scope="col">${esc(t('rhRule'))}</th><th scope="col">${esc(t('rhMeans'))}</th></tr>` + T[lang].rh.map((x) => `<tr><td class="val">${esc(x[0])}</td><td>${esc(x[1])}</td></tr>`).join('') + `<tr><td colspan="2" class="mute">${esc(t('rhFoot'))}</td></tr>`;
     $('foot1').innerHTML = t('foot1', pill('high'), pill('medium'), pill('low'));
     $('foot2').innerHTML = t('foot2', '/*VERSION*/', '<a href="/*REPO*/" target="_blank" rel="noopener">');
     $('l-en').setAttribute('aria-pressed', String(lang === 'en')); $('l-hi').setAttribute('aria-pressed', String(lang === 'hi'));
@@ -355,6 +379,8 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
   $('l-hi').addEventListener('click', () => setLang('hi'));
   applyLang(/^#hi\b/.test(location.hash) || (!location.hash && /^hi\b/i.test(navigator.language || '')) ? 'hi' : 'en');
 
+  $('ruleEx').addEventListener('click', () => { if (!$('rules').value.trim()) $('rules').value = t('exampleRules').replace(/\\n/g, '\n'); $('rules').focus(); });
+  $('ruleGo').addEventListener('click', () => { if (lastText) check(lastText, lastName, lastOffset, lastNote); });
   $('file').addEventListener('change', (e) => { readFile(e.target.files[0]); e.target.value = ''; });
   const drop = $('drop');
   ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
