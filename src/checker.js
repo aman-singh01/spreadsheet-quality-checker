@@ -103,6 +103,7 @@
   /* ---------------- analysis ---------------- */
   function analyze(text, opts = {}) {
     const nowYear = opts.nowYear || new Date().getFullYear();
+    const OFF = opts.rowOffset || 0, maxRows = opts.maxRows || 500000; // OFF: rows above the header in the original sheet, so reported row numbers match the spreadsheet
     const { rows: allRows, delim } = parseCSV(text);
     const issues = [];
     const add = (sev, type, col, msg, fix, cells) => {
@@ -120,16 +121,17 @@
     if (allRows[0].some((h) => h.trim() === '')) add('medium', 'blank column name', null, 'One or more columns have no name.', 'Give every column a name.', []);
     const ncol = header.length;
 
-    let data = allRows.slice(1);
+    let data = allRows.slice(1), truncatedFrom = 0;
+    if (data.length > maxRows) { truncatedFrom = data.length; data = data.slice(0, maxRows); }
     const rowFlags = new Map(); // row -> count of medium/high flags
     const flag = (row) => rowFlags.set(row, (rowFlags.get(row) || 0) + 1);
     // ragged rows
     const ragged = [];
-    data.forEach((r, i) => { if (!(r.length === 1 && r[0].trim() === '') && r.length !== ncol) ragged.push({ row: i + 2, value: `${r.length} fields (expected ${ncol})` }); });
+    data.forEach((r, i) => { if (!(r.length === 1 && r[0].trim() === '') && r.length !== ncol) ragged.push({ row: i + 2 + OFF, value: `${r.length} fields (expected ${ncol})` }); });
     if (ragged.length) add('high', 'wrong number of fields', null, `${ragged.length} row(s) have a different number of fields than the header.`, 'Usually an unquoted comma, a stray line break or a merged cell. Fix at source before analysing: values may sit in the wrong columns.', ragged);
     // blank rows
     const blankRows = [];
-    data.forEach((r, i) => { if (r.every((c) => c.trim() === '')) blankRows.push({ row: i + 2, value: '(blank row)' }); });
+    data.forEach((r, i) => { if (r.every((c) => c.trim() === '')) blankRows.push({ row: i + 2 + OFF, value: '(blank row)' }); });
     if (blankRows.length) add('low', 'blank rows', null, `${blankRows.length} completely blank row(s).`, 'Delete them.', blankRows);
     const keep = data.map((r, i) => i).filter((i) => !data[i].every((c) => c.trim() === ''));
     const nrow = keep.length;
@@ -139,11 +141,11 @@
     const seenRow = new Map(), dupRows = [];
     for (const i of keep) {
       const k = data[i].map((c) => c.trim()).join('\u0001');
-      if (seenRow.has(k)) dupRows.push({ row: i + 2, value: `same as row ${seenRow.get(k)}` });
-      else seenRow.set(k, i + 2);
+      if (seenRow.has(k)) dupRows.push({ row: i + 2 + OFF, value: `same as row ${seenRow.get(k)}` });
+      else seenRow.set(k, i + 2 + OFF);
     }
     const KEY_RE = /(^|[^a-z])id([^a-z]|$)|(uid|aadhaar|aadhar|serial|reference|ref[ _]?(no|number)|(student|patient|employee|member|beneficiary|household|customer|case|roll)[ _]*(no|number|id))/;
-    const dupRowIdx = new Set(dupRows.map((x) => x.row - 2));
+    const dupRowIdx = new Set(dupRows.map((x) => x.row - 2 - OFF));
     let hasUniqueKey = false;
     header.forEach((h, c) => {
       if (!KEY_RE.test(h.toLowerCase())) return;
@@ -160,7 +162,7 @@
     for (let c = 0; c < ncol; c++) {
       const name = header[c], lname = name.toLowerCase();
       const ks = keep.filter((i) => data[i].length > c), N = ks.length;
-      const raw = ks.map((i) => data[i][c]), rowNo = ks.map((i) => i + 2);
+      const raw = ks.map((i) => data[i][c]), rowNo = ks.map((i) => i + 2 + OFF);
       const t = raw.map((v) => v.trim());
       const blank = [], token = [], present = [];
       t.forEach((v, k) => {
@@ -336,7 +338,7 @@
     const order = { high: 0, medium: 1, low: 2, info: 3 };
     issues.sort((a, b) => order[a.sev] - order[b.sev] || b.count - a.count);
     const cellsTotal = columns.reduce((a, c) => a + c.n, 0), cellsBlank = columns.reduce((a, c) => a + c.blank, 0);
-    const summary = { rows: nrow, cols: ncol, delim, bySev, affectedRows: affected, affectedShare: nrow ? affected / nrow : 0, blankShare: cellsTotal ? cellsBlank / cellsTotal : 0 };
+    const summary = { rows: nrow, truncatedFrom, cols: ncol, delim, bySev, affectedRows: affected, affectedShare: nrow ? affected / nrow : 0, blankShare: cellsTotal ? cellsBlank / cellsTotal : 0 };
     return { issues, columns, summary };
   }
 
@@ -344,6 +346,7 @@
     if (r.empty) return 'The file is empty.';
     const s = r.summary, hi = r.issues.filter((i) => i.sev === 'high'), me = r.issues.filter((i) => i.sev === 'medium');
     const lines = [`Data-quality check${fileName ? ' of ' + fileName : ''}: ${s.rows.toLocaleString()} rows, ${s.cols} columns.`];
+    if (s.truncatedFrom) lines.push(`Note: the file has ${s.truncatedFrom.toLocaleString()} rows; only the first ${s.rows.toLocaleString()} were checked.`);
     lines.push(s.affectedRows ? `${(s.affectedShare * 100).toFixed(1)}% of rows (${s.affectedRows.toLocaleString()}) have at least one record-level problem flagged high or medium (blank cells are counted separately: ${(s.blankShare * 100).toFixed(1)}% of all cells are blank).` : `No record-level problems flagged high or medium. ${(s.blankShare * 100).toFixed(1)}% of all cells are blank.`);
     if (hi.length) { lines.push('', 'Fix first (very likely errors):'); hi.forEach((i) => lines.push(`- ${i.col ? i.col + ': ' : ''}${i.type}. ${i.msg}`)); }
     if (me.length) { lines.push('', 'Worth a look:'); me.forEach((i) => lines.push(`- ${i.col ? i.col + ': ' : ''}${i.type}. ${i.msg}`)); }
@@ -366,25 +369,25 @@
     return cells.map((v) => (v.includes(delim) || /["\n\r]/.test(v) || /^\s|\s$/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v)).join(delim);
   }
   function clean(text, o = {}) {
-    const opt = Object.assign({ trim: true, placeholders: true, variants: true, duplicates: false }, o);
-    const r = analyze(text), { rows, delim } = parseCSV(text);
+    const opt = Object.assign({ trim: true, placeholders: true, variants: true, duplicates: false }, o), OFF = o.rowOffset || 0;
+    const r = analyze(text, { maxRows: Infinity }), { rows, delim } = parseCSV(text);
     if (!rows.length) return { csv: '', log: [], rowsIn: 0, rowsOut: 0, cellsChanged: 0 };
     const header = rows[0], out = [csvLine(header, delim)], log = [], seen = new Set();
     let rowsRemoved = 0;
     for (let i = 1; i < rows.length; i++) {
       const row = rows[i].slice();
-      if (opt.trim && row.every((c) => c.trim() === '')) { rowsRemoved++; log.push({ row: i + 1, col: '', from: '(blank row)', to: '(removed)', why: 'blank row removed' }); continue; }
+      if (opt.trim && row.every((c) => c.trim() === '')) { rowsRemoved++; log.push({ row: i + 1 + OFF, col: '', from: '(blank row)', to: '(removed)', why: 'blank row removed' }); continue; }
       for (let c = 0; c < row.length; c++) {
         const v = row[c]; let nv = v; const why = [];
         if (opt.trim) { const t = nv.trim().replace(/[ \t]{2,}/g, ' '); if (t !== nv) { nv = t; why.push('spaces trimmed'); } }
         if (opt.placeholders && nv.trim() !== '' && MISSING.has(nv.trim().toLowerCase())) { nv = ''; why.push('placeholder emptied'); }
         const canon = r.columns[c] && r.columns[c].canon;
         if (opt.variants && canon && canon[nv.trim()] !== undefined) { nv = canon[nv.trim()]; why.push('spelling unified'); }
-        if (nv !== v) { row[c] = nv; log.push({ row: i + 1, col: header[c] || '', from: v, to: nv, why: why.join(', ') }); }
+        if (nv !== v) { row[c] = nv; log.push({ row: i + 1 + OFF, col: header[c] || '', from: v, to: nv, why: why.join(', ') }); }
       }
       if (opt.duplicates) {
         const k = row.map((c) => c.trim()).join('\u0001');
-        if (seen.has(k)) { rowsRemoved++; log.push({ row: i + 1, col: '', from: '(whole row)', to: '(removed)', why: 'exact duplicate removed' }); continue; }
+        if (seen.has(k)) { rowsRemoved++; log.push({ row: i + 1 + OFF, col: '', from: '(whole row)', to: '(removed)', why: 'exact duplicate removed' }); continue; }
         seen.add(k);
       }
       out.push(csvLine(row, delim));
@@ -394,6 +397,121 @@
   function logCSV(log) {
     const q = (v) => '"' + String(v).replace(/"/g, '""') + '"';
     return [['spreadsheet row', 'column', 'was', 'now', 'why'].map(q).join(',')].concat(log.map((l) => [l.row, l.col, l.from, l.to, l.why].map(q).join(','))).join('\r\n');
+  }
+
+  /* ---------------- reading real-world files: text encodings and Excel workbooks ---------------- */
+  const MAX_ENTRY = 200 * 1024 * 1024;
+  function decodeBuffer(buf) {
+    const u = new Uint8Array(buf);
+    if (u[0] === 0xff && u[1] === 0xfe) return { text: new TextDecoder('utf-16le').decode(u.subarray(2)), encoding: 'UTF-16' };
+    if (u[0] === 0xfe && u[1] === 0xff) return { text: new TextDecoder('utf-16be').decode(u.subarray(2)), encoding: 'UTF-16' };
+    try { return { text: new TextDecoder('utf-8', { fatal: true }).decode(u), encoding: 'UTF-8' }; }
+    catch (e) { return { text: new TextDecoder('windows-1252').decode(u), encoding: 'Windows-1252 (the Excel "CSV" default; save as "CSV UTF-8" if accented or Hindi letters look wrong)' }; }
+  }
+  async function inflateRaw(bytes) {
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    const out = new Uint8Array(await new Response(stream).arrayBuffer());
+    if (out.length > MAX_ENTRY) throw new Error('A part of this workbook is too large when unpacked.');
+    return out;
+  }
+  function readZip(buf) {
+    const u = new Uint8Array(buf), dv = new DataView(buf);
+    let eocd = -1;
+    for (let i = u.length - 22; i >= Math.max(0, u.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    if (eocd < 0) throw new Error('This does not look like an .xlsx workbook. It may be an old .xls, a password-protected file or damaged. In Excel, use File, Save As, "Excel Workbook (.xlsx)" or "CSV UTF-8".');
+    const n = dv.getUint16(eocd + 10, true);
+    let p = dv.getUint32(eocd + 16, true);
+    const files = new Map();
+    for (let k = 0; k < n; k++) {
+      if (p + 46 > u.length || dv.getUint32(p, true) !== 0x02014b50) throw new Error('This workbook file is damaged.');
+      const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), usize = dv.getUint32(p + 24, true);
+      const nl = dv.getUint16(p + 28, true), el = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lho = dv.getUint32(p + 42, true);
+      files.set(new TextDecoder().decode(u.subarray(p + 46, p + 46 + nl)), { method, csize, usize, lho });
+      p += 46 + nl + el + cl;
+    }
+    return async (name) => {
+      const f = files.get(name);
+      if (!f) return null;
+      if (f.usize > MAX_ENTRY) throw new Error('A part of this workbook is too large when unpacked.');
+      const o = f.lho, start = o + 30 + dv.getUint16(o + 26, true) + dv.getUint16(o + 28, true);
+      const data = u.subarray(start, start + f.csize);
+      if (f.method === 0) return new TextDecoder('utf-8').decode(data);
+      if (f.method === 8) return new TextDecoder('utf-8').decode(await inflateRaw(data));
+      throw new Error('This workbook uses a compression method that is not supported.');
+    };
+  }
+  const xmlText = (s) => s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (m, e) => {
+    if (e[0] === '#') { const cp = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return cp > 0 && cp < 0x110000 ? String.fromCodePoint(cp) : ''; }
+    return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[e.toLowerCase()];
+  }).replace(/_x([0-9A-Fa-f]{4})_/g, (m, h) => String.fromCharCode(parseInt(h, 16)));
+  const attr = (tag, name) => { const m = new RegExp('\\b' + name + '="([^"]*)"').exec(tag); return m ? xmlText(m[1]) : null; };
+  const colIndex = (ref) => { let n = 0; for (const ch of /^[A-Z]+/.exec(ref)[0]) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
+  const BUILTIN_DATE = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 45, 46, 47, 50, 51, 52, 53, 54, 55, 56, 57, 58]);
+  function isDateCode(code) {
+    const c = code.replace(/"[^"]*"/g, '').replace(/\[[^\]]*\]/g, '').replace(/\\./g, '').replace(/_./g, '');
+    return /^(?!general$)/i.test(c) && /[dmyhs]/i.test(c) && !/^[#0?.,%\s$€£]*(e[+-]?0+)?$/i.test(c);
+  }
+  function serialToText(v, is1904) {
+    const base = Date.UTC(1899, 11, 30) + (is1904 ? 1462 * 86400000 : 0), ms = Math.round(v * 86400000), d = new Date(base + ms);
+    const pad = (x) => String(x).padStart(2, '0'), date = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+    return v % 1 === 0 ? date : `${date} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+  }
+  /* Reads the first sheet of an .xlsx into CSV text. Dates come out as YYYY-MM-DD. Merged cells, formulas' formatting and
+     other sheets are ignored; formulas show the value Excel last saved. */
+  async function readWorkbook(buf) {
+    const get = readZip(buf);
+    const wb = await get('xl/workbook.xml');
+    if (!wb) throw new Error('This does not look like an Excel workbook (no workbook part found).');
+    const sheetTags = wb.match(/<sheet\b[^>]*>/g) || [];
+    if (!sheetTags.length) throw new Error('The workbook has no sheets.');
+    const rels = (await get('xl/_rels/workbook.xml.rels')) || '';
+    const relTarget = (id) => { const t = (rels.match(/<Relationship\b[^>]*>/g) || []).find((x) => attr(x, 'Id') === id); return t ? attr(t, 'Target') : null; };
+    const firstVisible = sheetTags.find((t) => !/state="(hidden|veryHidden)"/.test(t)) || sheetTags[0];
+    let target = relTarget(attr(firstVisible, 'r:id')) || 'worksheets/sheet1.xml';
+    target = target.replace(/^\//, '').replace(/^xl\//, '');
+    const sheetXml = await get('xl/' + target);
+    if (!sheetXml) throw new Error('Could not find the first sheet inside the workbook.');
+    const sst = await get('xl/sharedStrings.xml');
+    const strings = sst ? (sst.match(/<si\b[\s\S]*?<\/si>/g) || []).map((si) => [...si.replace(/<rPh\b[\s\S]*?<\/rPh>/g, '').matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map((m) => xmlText(m[1])).join('')) : [];
+    const styles = (await get('xl/styles.xml')) || '';
+    const custom = new Map((styles.match(/<numFmt\b[^>]*>/g) || []).map((t) => [+attr(t, 'numFmtId'), attr(t, 'formatCode') || '']));
+    const xfBlock = (/<cellXfs\b[\s\S]*?<\/cellXfs>/.exec(styles) || [''])[0];
+    const dateStyle = (xfBlock.match(/<xf\b[^>]*>/g) || []).map((t) => { const id = +(attr(t, 'numFmtId') || 0); return BUILTIN_DATE.has(id) || (custom.has(id) && isDateCode(custom.get(id))); });
+    const is1904 = /<workbookPr\b[^>]*date1904="(1|true)"/.test(wb);
+    const grid = new Map();
+    let maxCol = 0;
+    for (const m of sheetXml.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+      const tag = m[1], body = m[2] || '', ref = attr(tag, 'r');
+      if (!ref) continue;
+      const t = attr(tag, 't'), si = attr(tag, 's');
+      let v = '';
+      const vm = /<v>([\s\S]*?)<\/v>/.exec(body);
+      if (t === 's') v = vm ? (strings[+vm[1]] ?? '') : '';
+      else if (t === 'inlineStr') v = [...body.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map((x) => xmlText(x[1])).join('');
+      else if (t === 'b') v = vm && vm[1] === '1' ? 'TRUE' : 'FALSE';
+      else if (vm) {
+        v = xmlText(vm[1]);
+        if (t === undefined || t === null || t === 'n') {
+          const num = Number(v);
+          if (v !== '' && Number.isFinite(num)) v = si !== null && dateStyle[+si] ? serialToText(num, is1904) : (/\d{16,}|\.\d{12,}/.test(v) && !/e/i.test(v) ? String(Number(num.toPrecision(15))) : v);
+        }
+      }
+      if (v === '') continue;
+      const row = +/\d+$/.exec(ref)[0], col = colIndex(ref);
+      if (!grid.has(row)) grid.set(row, new Map());
+      grid.get(row).set(col, v);
+      if (col > maxCol) maxCol = col;
+    }
+    const rowNums = [...grid.keys()].sort((a, b) => a - b);
+    if (!rowNums.length) return { csv: '', sheetName: attr(firstVisible, 'name'), sheetCount: sheetTags.length, rowOffset: 0 };
+    const first = rowNums[0], last = rowNums[rowNums.length - 1], lines = [];
+    if (last - first > 1048576) throw new Error('The sheet is too large.');
+    for (let r = first; r <= last; r++) {
+      const cells = grid.get(r), arr = new Array(maxCol + 1).fill('');
+      if (cells) for (const [c, v] of cells) arr[c] = v;
+      lines.push(csvLine(arr, ','));
+    }
+    return { csv: lines.join('\n') + '\n', sheetName: attr(firstVisible, 'name'), sheetCount: sheetTags.length, rowOffset: first - 1 };
   }
 
   /* ---------------- synthetic sample (clearly not real people) ---------------- */
@@ -425,5 +543,5 @@
     return rows.map((r) => r.map((v) => (/[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v)).join(',')).join('\n');
   }
 
-  return { analyze, parseCSV, plainSummary, issuesCSV, sampleCSV, clean, logCSV };
+  return { analyze, parseCSV, plainSummary, issuesCSV, sampleCSV, clean, logCSV, decodeBuffer, readWorkbook };
 });

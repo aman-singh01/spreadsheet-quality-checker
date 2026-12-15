@@ -3,11 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; worker-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Check a spreadsheet for duplicates, gaps, typos and impossible values. Private: runs in your browser and never uploads your file.">
 <title>Spreadsheet data-quality checker: private, in your browser</title>
 <style>
-:root{--bg:#f6f7f9;--card:#fff;--ink:#14181f;--mute:#5b6472;--line:#e3e6eb;--accent:#2563eb;--accent-soft:#dbe6fd;--hi:#b91c1c;--hi-bg:#fee2e2;--me:#b45309;--me-bg:#fef3c7;--lo:#475569;--lo-bg:#e2e8f0;--ok:#0f766e}
-@media (prefers-color-scheme:dark){:root{--bg:#0f1318;--card:#171c23;--ink:#e8ebf0;--mute:#9aa4b2;--line:#28303a;--accent:#6ea0ff;--accent-soft:#1d2b4a;--hi:#fca5a5;--hi-bg:#3b1517;--me:#fcd34d;--me-bg:#3a2a0a;--lo:#cbd5e1;--lo-bg:#263040;--ok:#2dd4bf}}
+:root{--bg:#f6f7f9;--card:#fff;--ink:#14181f;--mute:#4f5968;--line:#d5dae1;--accent:#1d4ed8;--accent-soft:#dbe6fd;--hi:#9b1c1c;--hi-bg:#fee2e2;--me:#8a4a05;--me-bg:#fef3c7;--lo:#3b4656;--lo-bg:#e2e8f0;--ok:#0b6b63}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1318;--card:#171c23;--ink:#e8ebf0;--mute:#a7b0bd;--line:#323b47;--accent:#8db3ff;--accent-soft:#1d2b4a;--hi:#fca5a5;--hi-bg:#3b1517;--me:#fcd34d;--me-bg:#3a2a0a;--lo:#cbd5e1;--lo-bg:#263040;--ok:#2dd4bf}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 .wrap{max-width:980px;margin:0 auto;padding:28px 18px 56px}
@@ -15,18 +17,20 @@ h1{font-size:27px;margin:0 0 6px;letter-spacing:-.01em}
 .sub{color:var(--mute);margin:0 0 14px;max-width:68ch}
 .priv{display:inline-block;background:var(--accent-soft);color:var(--ink);border-radius:999px;padding:4px 12px;font-size:13px;margin-bottom:16px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:12px;min-width:0}
-.drop{border:2px dashed var(--line);text-align:center;padding:30px 16px;cursor:pointer;transition:border-color .15s,background .15s}
+.drop{display:block;border:2px dashed var(--mute);text-align:center;padding:30px 16px;cursor:pointer;transition:border-color .15s,background .15s}
 .drop:hover,.drop.over,.drop:focus-within{border-color:var(--accent);background:var(--accent-soft)}
 .drop input{position:absolute;opacity:0;width:1px;height:1px}
 .drop b{font-size:17px}
 .drop small{display:block;color:var(--mute);margin-top:4px}
-button,.btn{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:7px 14px;border-radius:8px;cursor:pointer}
-button:hover{border-color:var(--accent)}
+button,.btn{font:inherit;font-size:14px;border:1px solid var(--mute);background:var(--card);color:var(--ink);padding:8px 14px;border-radius:8px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--accent)}
+button:disabled{opacity:.55;cursor:wait}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-button:focus-visible,.drop:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-color-scheme:dark){button.primary{color:#0b1220}}
+button:focus-visible,.drop:focus-within,summary:focus-visible,a:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0 0}
 details.paste summary{cursor:pointer;color:var(--accent);font-size:14px;margin-top:10px}
-textarea{width:100%;min-height:110px;margin-top:8px;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--card);color:var(--ink);font:13px ui-monospace,Menlo,Consolas,monospace}
+textarea{width:100%;min-height:110px;margin-top:8px;border:1px solid var(--mute);border-radius:8px;padding:8px;background:var(--card);color:var(--ink);font:13px ui-monospace,Menlo,Consolas,monospace}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
 .kpi{margin:0}
 .kpi .v{font-size:26px;font-weight:650;letter-spacing:-.02em}
@@ -50,37 +54,46 @@ td.val{font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-all}
 pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;margin:8px 0 0}
 .mute{color:var(--mute);font-size:13px}
 .foot{color:var(--mute);font-size:13px;margin-top:22px}
+.foot a,.mute a{color:var(--accent)}
 #out[hidden]{display:none}
-.err{color:var(--hi)}
+.err{color:var(--hi);font-weight:600}
 .opt{display:block;margin:6px 0;font-size:14px}
 .opt input{margin-right:8px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#status{min-height:1.5em;color:var(--mute)}
+#status.busy::before{content:"";display:inline-block;width:12px;height:12px;margin-right:8px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#status.busy::before{animation:none}}
+#fname:focus{outline:none}
 </style>
 </head>
 <body>
-<div class="wrap">
+<main class="wrap">
   <h1>Spreadsheet data-quality checker</h1>
-  <p class="sub">Drop in a CSV and get a plain-language list of what looks wrong: duplicates, gaps, typos, impossible values, inconsistent dates. Made for small organisations that run on messy spreadsheets and have no analyst.</p>
+  <p class="sub">Drop in a spreadsheet and get a plain-language list of what looks wrong: duplicates, gaps, typos, impossible values, inconsistent dates. Made for small organisations that run on messy spreadsheets and have no analyst.</p>
   <span class="priv">Private: your file never leaves your computer. This page makes no network requests.</span>
 
   <label class="card drop" id="drop" for="file">
-    <input type="file" id="file" accept=".csv,.tsv,.txt,text/csv,text/plain">
-    <b>Drop a CSV file here, or click to choose one</b>
-    <small>Using Excel? Choose File, Save As, then "CSV UTF-8". Files up to about 50 MB work.</small>
+    <input type="file" id="file" accept=".csv,.tsv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-describedby="drop-help">
+    <b>Drop a spreadsheet here, or click to choose one</b>
+    <small id="drop-help">Excel (.xlsx) or CSV. Only the first sheet of a workbook is checked. Files up to about 50 MB work.</small>
   </label>
   <div class="row">
     <button id="sample" type="button">Try it on a made-up sample</button>
     <span class="mute">The sample is synthetic and has defects planted on purpose.</span>
   </div>
   <details class="paste"><summary>Or paste data</summary><textarea id="paste" placeholder="id,name,age&#10;1,Asha,34&#10;..." aria-label="Paste CSV data"></textarea><div class="row"><button id="go" type="button" class="primary">Check pasted data</button></div></details>
+  <p id="status" role="status" aria-live="polite"></p>
   <p class="err" id="err" role="alert"></p>
 
   <div id="out" hidden>
-    <h2 id="fname"></h2>
+    <h2 id="fname" tabindex="-1"></h2>
+    <p class="mute" id="note"></p>
     <div class="kpis" id="kpis"></div>
     <div class="card">
       <b>Summary you can copy into an email or report</b>
       <pre class="sum" id="sum"></pre>
-      <div class="row"><button id="copy" type="button">Copy summary</button><button id="dl" type="button" class="primary">Download full list of problems (CSV)</button><span class="mute" id="copied"></span></div>
+      <div class="row"><button id="copy" type="button">Copy summary</button><button id="dl" type="button" class="primary">Download full list of problems (CSV)</button><span class="mute" id="copied" role="status"></span></div>
     </div>
     <div class="card" id="cleanCard">
       <b>Get a tidied copy (safe fixes only)</b>
@@ -89,33 +102,67 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
       <label class="opt"><input type="checkbox" id="o-ph" checked> Turn placeholders (N/A, none, "-", unknown) into empty cells</label>
       <label class="opt"><input type="checkbox" id="o-var" checked> Use one spelling where values differ only by case or punctuation (the most common one)</label>
       <label class="opt"><input type="checkbox" id="o-dup"> Remove exact duplicate rows <span class="mute">(off by default: repeats can be genuine)</span></label>
-      <div class="row"><button id="dlc" type="button" class="primary">Download tidied CSV</button><button id="dll" type="button">Download change log</button><span class="mute" id="cmsg"></span></div>
+      <div class="row"><button id="dlc" type="button" class="primary">Download tidied CSV</button><button id="dll" type="button">Download change log</button><span class="mute" id="cmsg" role="status"></span></div>
     </div>
     <div id="issues"></div>
     <h2>Column by column</h2>
-    <div class="card scroll"><table id="cols"></table></div>
+    <div class="card scroll"><table id="cols"><caption class="sr">Each column: what it looks like, how much is missing, how many different values, and how many problems were flagged</caption></table></div>
   </div>
 
-  <p class="foot">How to read this: <span class="pill high">high</span> very likely an error, <span class="pill medium">medium</span> worth a look, <span class="pill low">low</span> tidy-up. The checker finds inconsistency, not truth: it cannot know your real values, so each flag is a hint for a person to judge. Phone checks assume 10-digit Indian mobile numbers; ignore them for other countries. Nothing here changes your file.</p>
-</div>
+  <p class="foot">How to read this: <span class="pill high">high</span> very likely an error, <span class="pill medium">medium</span> worth a look, <span class="pill low">low</span> tidy-up. The checker finds inconsistency, not truth: it cannot know your real values, so each flag is a hint for a person to judge. Phone checks assume 10-digit Indian mobile numbers; ignore them for other countries. Nothing here changes your file. Provided as is, without warranty.</p>
+  <p class="foot">Version /*VERSION*/ · open source (MIT) · <a href="/*REPO*/" target="_blank" rel="noopener">source, guide and bug reports</a> · no tracking, no cookies, no accounts.</p>
+</main>
 
-<script>
+<script id="engine">
 /*CHECKER*/
+</script>
+<script>
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  let last = null, lastName = '', lastText = '';
+  let lastText = '', lastName = '', lastOffset = 0, last = null;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  function show(text, name) {
-    $('err').textContent = '';
-    let r;
-    try { r = DQ.analyze(text); } catch (e) { $('err').textContent = 'Could not read this file: ' + e.message; return; }
-    if (r.empty || !r.summary.rows) { $('err').textContent = 'No data rows found. Check that the first row has column names.'; $('out').hidden = true; return; }
-    last = r; lastName = name || 'your data'; lastText = text; $('cmsg').textContent = '';
+  /* Heavy work runs in a background worker built from this page's own engine, so the page never freezes on big files.
+     If workers are unavailable it falls back to the main thread. */
+  async function prepare(a) {
+    const u = new Uint8Array(a.buf);
+    if (/\.xlsx$/i.test(a.name) || (u[0] === 0x50 && u[1] === 0x4b)) {
+      const w = await DQ.readWorkbook(a.buf);
+      return { text: w.csv, rowOffset: w.rowOffset, note: `Checked sheet “${w.sheetName}”${w.sheetCount > 1 ? ' (the first of ' + w.sheetCount + ' sheets; the others were not checked)' : ''}. Dates are shown as YYYY-MM-DD and row numbers match your sheet.` };
+    }
+    const d = DQ.decodeBuffer(a.buf);
+    return { text: d.text, rowOffset: 0, note: d.encoding === 'UTF-8' ? '' : 'File read as ' + d.encoding + '.' };
+  }
+  const WORKER_TAIL = ';\n' + prepare.toString() + '\nself.onmessage=async(e)=>{try{const m=e.data;let r;' +
+    'if(m.cmd==="prepare")r=await prepare(m.a);else if(m.cmd==="analyze")r=DQ.analyze(m.a.text,m.a.opts);else r=DQ.clean(m.a.text,m.a.opts);' +
+    'self.postMessage({ok:r})}catch(err){self.postMessage({err:String(err&&err.message||err)})}};';
+  function work(cmd, a, transfer) {
+    return new Promise((resolve, reject) => {
+      let w, url;
+      try {
+        url = URL.createObjectURL(new Blob([$('engine').textContent + WORKER_TAIL], { type: 'text/javascript' }));
+        w = new Worker(url);
+      } catch (e) { w = null; }
+      if (!w) { // fallback: same code on the main thread
+        (async () => { try { resolve(cmd === 'prepare' ? await prepare(a) : cmd === 'analyze' ? DQ.analyze(a.text, a.opts) : DQ.clean(a.text, a.opts)); } catch (err) { reject(err); } })();
+        return;
+      }
+      const done = () => { w.terminate(); URL.revokeObjectURL(url); };
+      w.onmessage = (e) => { done(); e.data.err ? reject(new Error(e.data.err)) : resolve(e.data.ok); };
+      w.onerror = (e) => { done(); reject(new Error(e.message || 'The checker stopped unexpectedly.')); };
+      w.postMessage({ cmd, a }, transfer || []);
+    });
+  }
+  const busy = (msg) => { $('status').textContent = msg || ''; $('status').classList.toggle('busy', !!msg); document.querySelectorAll('button').forEach((b) => { b.disabled = !!msg; }); };
+  const fail = (msg) => { busy(''); $('err').textContent = msg; };
+
+  function render(r, name, note) {
     const s = r.summary, sev = s.bySev;
     $('out').hidden = false;
-    $('fname').textContent = lastName;
+    $('fname').textContent = name;
+    $('note').textContent = [note, s.truncatedFrom ? `The file has ${s.truncatedFrom.toLocaleString()} rows; only the first ${s.rows.toLocaleString()} were checked.` : ''].filter(Boolean).join(' ');
     $('kpis').innerHTML = [
       [s.rows.toLocaleString(), 'rows'], [s.cols, 'columns'],
       [(s.affectedShare * 100).toFixed(1) + '%', 'rows with a record-level problem (high or medium)'],
@@ -132,62 +179,81 @@ pre.sum{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);b
       list.forEach((i, n) => {
         const ex = i.cells.slice(0, 10);
         h += `<details class="iss"${k === 'high' && n < 3 ? ' open' : ''}><summary><span class="pill ${k}">${k}</span><b>${esc(i.type)}</b>${i.col ? ' in <b>' + esc(i.col) + '</b>' : ''}${i.cells.length ? ' <span class="mute">· ' + i.count.toLocaleString() + ' cell' + (i.count === 1 ? '' : 's') + '</span>' : ''}</summary><div class="body"><p>${esc(i.msg)}</p><p class="fix">What to do: ${esc(i.fix)}</p>` +
-          (ex.length ? `<div class="scroll"><table><tr><th>Spreadsheet row</th><th>Value</th></tr>${ex.map((e) => `<tr><td>${e.row}</td><td class="val">${esc(e.value)}</td></tr>`).join('')}</table></div>` + (i.count > ex.length ? `<p class="mute">First ${ex.length} of ${i.count.toLocaleString()} shown. The download has the full list.</p>` : '') : '') +
+          (ex.length ? `<div class="scroll"><table><caption class="sr">Examples</caption><tr><th>Spreadsheet row</th><th>Value</th></tr>${ex.map((e) => `<tr><td>${e.row}</td><td class="val">${esc(e.value)}</td></tr>`).join('')}</table></div>` + (i.count > ex.length ? `<p class="mute">First ${ex.length} of ${i.count.toLocaleString()} shown. The download has the full list.</p>` : '') : '') +
           '</div></details>';
       });
     }
     if (!r.issues.length) h = '<div class="card"><b>Nothing flagged.</b> That does not prove the data is right, only that it is internally consistent on these checks.</div>';
     $('issues').innerHTML = h;
-    $('cols').innerHTML = '<tr><th>Column</th><th>Looks like</th><th>Missing</th><th>Different values</th><th>Flags</th></tr>' +
-      r.columns.map((c) => `<tr><td>${esc(c.name)}</td><td>${esc(c.type)}</td><td>${c.n ? (100 * c.missing / c.n).toFixed(1) + '%' : '-'}</td><td>${c.unique.toLocaleString()}</td><td>${c.issues || ''}</td></tr>`).join('');
-    $('out').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('cols').innerHTML = '<caption class="sr">Each column: what it looks like, how much is missing, how many different values, and how many problems were flagged</caption><tr><th scope="col">Column</th><th scope="col">Looks like</th><th scope="col">Missing</th><th scope="col">Different values</th><th scope="col">Flags</th></tr>' +
+      r.columns.map((c) => `<tr><th scope="row">${esc(c.name)}</th><td>${esc(c.type)}</td><td>${c.n ? (100 * c.missing / c.n).toFixed(1) + '%' : '-'}</td><td>${c.unique.toLocaleString()}</td><td>${c.issues || ''}</td></tr>`).join('');
+    $('out').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+    $('fname').focus({ preventScroll: true });
   }
 
-  function readFile(f) {
-    if (!f) return;
-    if (f.size > 60 * 1024 * 1024) { $('err').textContent = 'That file is over 60 MB. Try a smaller extract.'; return; }
-    if (/\.(xlsx|xls)$/i.test(f.name)) { $('err').textContent = 'This is an Excel file. In Excel choose File, Save As, "CSV UTF-8", then drop the CSV here.'; return; }
-    const rd = new FileReader();
-    rd.onload = () => show(String(rd.result), f.name);
-    rd.onerror = () => { $('err').textContent = 'Could not read that file.'; };
-    rd.readAsText(f);
+  async function check(text, name, offset, note) {
+    $('err').textContent = '';
+    busy('Checking… large files can take a few seconds.');
+    try {
+      const r = await work('analyze', { text, opts: { rowOffset: offset } });
+      if (r.empty || !r.summary.rows) { $('out').hidden = true; return fail('No data rows found. Check that the first row has column names.'); }
+      last = r; lastText = text; lastName = name; lastOffset = offset; $('cmsg').textContent = '';
+      busy('');
+      render(r, name, note);
+    } catch (e) { fail('Could not check this data: ' + e.message); }
   }
-  $('file').addEventListener('change', (e) => readFile(e.target.files[0]));
+
+  async function readFile(f) {
+    if (!f) return;
+    $('err').textContent = '';
+    if (f.size > 60 * 1024 * 1024) return fail('That file is over 60 MB. Try a smaller extract, or the first sheet saved as CSV.');
+    if (/\.(xls|xlsm|xlsb|ods|numbers)$/i.test(f.name)) return fail('This file type is not supported. In Excel choose File, Save As, "Excel Workbook (.xlsx)" or "CSV UTF-8", then try again.');
+    busy('Reading the file…');
+    try {
+      const buf = await f.arrayBuffer();
+      const p = await work('prepare', { buf, name: f.name }, [buf]);
+      await check(p.text, f.name, p.rowOffset, p.note);
+    } catch (e) { fail(e.message || 'Could not read that file.'); }
+  }
+
+  $('file').addEventListener('change', (e) => { readFile(e.target.files[0]); e.target.value = ''; });
   const drop = $('drop');
   ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
   ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
   drop.addEventListener('drop', (e) => readFile(e.dataTransfer.files[0]));
-  $('sample').addEventListener('click', () => show(DQ.sampleCSV(), 'sample_beneficiaries.csv (made-up data)'));
-  $('go').addEventListener('click', () => show($('paste').value, 'pasted data'));
-  function tidy() {
-    const o = { trim: $('o-trim').checked, placeholders: $('o-ph').checked, variants: $('o-var').checked, duplicates: $('o-dup').checked };
-    return DQ.clean(lastText, o);
-  }
-  function save(text, name, type) {
-    const blob = new Blob(['\ufeff' + text], { type }), a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
-  }
-  const base = () => lastName.replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '_') || 'data';
-  $('dlc').addEventListener('click', () => {
-    if (!lastText) return;
-    const c = tidy();
-    save(c.csv, base() + '_tidied.csv', 'text/csv');
-    $('cmsg').textContent = c.cellsChanged.toLocaleString() + ' cell(s) changed' + (c.rowsRemoved ? ', ' + c.rowsRemoved.toLocaleString() + ' row(s) removed' : '') + '. Download the change log to see each one.';
-  });
-  $('dll').addEventListener('click', () => {
-    if (!lastText) return;
-    const c = tidy();
-    if (!c.log.length) { $('cmsg').textContent = 'Nothing would change with these options.'; return; }
-    save(DQ.logCSV(c.log), base() + '_change_log.csv', 'text/csv');
-  });
+  $('sample').addEventListener('click', () => check(DQ.sampleCSV(), 'sample_beneficiaries.csv (made-up data)', 0, ''));
+  $('go').addEventListener('click', () => check($('paste').value, 'pasted data', 0, ''));
   $('copy').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText($('sum').textContent); $('copied').textContent = 'Copied.'; }
     catch (e) { const r = document.createRange(); r.selectNodeContents($('sum')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); $('copied').textContent = 'Selected: press Ctrl+C.'; }
   });
-  $('dl').addEventListener('click', () => {
-    if (!last) return;
-    const blob = new Blob(['﻿' + DQ.issuesCSV(last)], { type: 'text/csv' }), a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = 'data_quality_problems.csv'; document.body.appendChild(a); a.click(); a.remove();
+  function save(text, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv' })); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  const base = () => lastName.replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '_') || 'data';
+  $('dl').addEventListener('click', () => { if (last) save(DQ.issuesCSV(last), base() + '_problems.csv'); });
+  async function tidy() {
+    return work('clean', { text: lastText, opts: { trim: $('o-trim').checked, placeholders: $('o-ph').checked, variants: $('o-var').checked, duplicates: $('o-dup').checked, rowOffset: lastOffset } });
+  }
+  $('dlc').addEventListener('click', async () => {
+    if (!lastText) return;
+    busy('Preparing the tidied copy…');
+    try {
+      const c = await tidy(); busy('');
+      save(c.csv, base() + '_tidied.csv');
+      $('cmsg').textContent = c.cellsChanged.toLocaleString() + ' cell(s) changed' + (c.rowsRemoved ? ', ' + c.rowsRemoved.toLocaleString() + ' row(s) removed' : '') + '. Download the change log to see each one.';
+    } catch (e) { fail('Could not prepare the tidied copy: ' + e.message); }
+  });
+  $('dll').addEventListener('click', async () => {
+    if (!lastText) return;
+    busy('Preparing the change log…');
+    try {
+      const c = await tidy(); busy('');
+      if (!c.log.length) { $('cmsg').textContent = 'Nothing would change with these options.'; return; }
+      save(DQ.logCSV(c.log), base() + '_change_log.csv');
+    } catch (e) { fail('Could not prepare the change log: ' + e.message); }
   });
 })();
 </script>

@@ -188,3 +188,48 @@ test('clean: never alters values it was not asked to (original file untouched, o
   assert.strictEqual(c.cellsChanged, 0);
   assert.deepStrictEqual(DQ.parseCSV(c.csv).rows.map((r) => r.join('|')), DQ.parseCSV(src).rows.map((r) => r.join('|')));
 });
+
+/* ---- real-world input: encodings, Excel workbooks, very large files ---- */
+const fs = require('node:fs');
+const path = require('node:path');
+const ab = (file) => { const b = fs.readFileSync(path.join(__dirname, 'fixtures', file)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
+
+test('encodings: UTF-8, Excel\'s Windows-1252 "CSV" and UTF-16 are all decoded to the right text', () => {
+  assert.strictEqual(DQ.decodeBuffer(new TextEncoder().encode('नाम,city\n').buffer).text, 'नाम,city\n');
+  const w = DQ.decodeBuffer(Uint8Array.from([0x63, 0x61, 0x66, 0xe9, 0x2c, 0x78]).buffer);
+  assert.strictEqual(w.text, 'café,x'); assert.match(w.encoding, /1252/);
+  const u16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('a,b\n1,é', 'utf16le')]);
+  assert.strictEqual(DQ.decodeBuffer(u16.buffer.slice(u16.byteOffset, u16.byteOffset + u16.length)).text, 'a,b\n1,é');
+});
+
+test('xlsx (written by openpyxl): first sheet, Hindi and XML-special text, dates as ISO, booleans, text numbers keep leading zeros', async () => {
+  const r = await DQ.readWorkbook(ab('messy.xlsx'));
+  assert.strictEqual(r.sheetName, 'Beneficiaries'); assert.strictEqual(r.sheetCount, 2); assert.strictEqual(r.rowOffset, 2);
+  assert.deepStrictEqual(r.csv.trim().split('\n'), [
+    'id,name,age,joined,amount,member,code',
+    'B1,आशा शर्मा,34,2024-03-05,1200.5,TRUE,007',
+    'B2,Ravi & <Sons>,250,2024-04-15,800,FALSE,012',
+    'B3,Meena,29,2024-05-01 14:30,0.3,TRUE,105',
+    'B4,Imran,41,2024-06-30,,TRUE,999']);
+});
+
+test('xlsx: reported row numbers match Excel even when the header is not on row 1', async () => {
+  const x = await DQ.readWorkbook(ab('messy.xlsx'));
+  const r = DQ.analyze(x.csv, { rowOffset: x.rowOffset, nowYear: 2025 });
+  assert.deepStrictEqual(rowsOf(find(r, 'impossible value', 'age')), [5]); // 250 is on row 5 of the sheet
+  const c = DQ.clean('a,b\n1, x\n', { rowOffset: 4 });
+  assert.strictEqual(c.log[0].row, 6);
+});
+
+test('xlsx: a hidden first sheet is skipped; non-xlsx input gives a clear error', async () => {
+  const r = await DQ.readWorkbook(ab('hidden_first.xlsx'));
+  assert.strictEqual(r.sheetName, 'Visible'); assert.strictEqual(r.csv, 'x,y\n1,2\n3,4\n');
+  await assert.rejects(() => DQ.readWorkbook(new TextEncoder().encode('this is just text, not a zip file at all............').buffer), /xlsx/);
+});
+
+test('very large files: only the first maxRows are checked, and the summary says so', () => {
+  const rows = ['a,b']; for (let i = 0; i < 50; i++) rows.push(`${i},x`);
+  const r = DQ.analyze(rows.join('\n'), { maxRows: 10 });
+  assert.strictEqual(r.summary.rows, 10); assert.strictEqual(r.summary.truncatedFrom, 50);
+  assert.match(DQ.plainSummary(r), /only the first 10/);
+});

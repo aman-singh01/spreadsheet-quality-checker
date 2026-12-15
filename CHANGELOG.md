@@ -1,0 +1,12 @@
+# Changelog
+
+## 1.0.0
+- Reads Excel (.xlsx, first visible sheet, dates as YYYY-MM-DD, row numbers match the sheet) and CSV in UTF-8, UTF-16 or Excel's Windows-1252 default.
+- Checks run in a background worker, so large files do not freeze the page; first 500,000 rows are checked and the report says so.
+- Tidied copy with change log (trim spaces, placeholders to blanks, unify spellings, optional duplicate removal).
+- Coordinate checks; blank cells reported separately from record-level problems.
+- Fixes from testing on four real public datasets: long-format ID columns, name-valued "contact" columns, short-name typo suggestions, duplicate-row severity.
+- Accessibility pass (keyboard, screen-reader announcements, AA contrast in light and dark), Content-Security-Policy, command-line runner, CI.
+
+## 0.1.0
+- First version: CSV checker with ranked, plain-language findings.

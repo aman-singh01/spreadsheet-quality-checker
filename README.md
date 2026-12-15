@@ -1,10 +1,10 @@
 # Spreadsheet data-quality checker
 
-A single web page that checks a CSV spreadsheet and lists, in plain language, what looks wrong: duplicates, gaps, typos, impossible values, inconsistent dates. It can also give you a tidied copy with only the safe fixes applied. It is meant for small organisations (NGOs, schools, clinics, volunteer groups) that run on messy spreadsheets and have no analyst.
+A single web page that checks a spreadsheet (Excel `.xlsx` or CSV) and lists, in plain language, what looks wrong: duplicates, gaps, typos, impossible values, inconsistent dates. It can also give you a tidied copy with only the safe fixes applied. It is meant for small organisations (NGOs, schools, clinics, volunteer groups) that run on messy spreadsheets and have no analyst.
 
 **Your data stays on your computer.** The page has no server and makes no network requests: the file is read in the browser, and a Content-Security-Policy in the page blocks any connection. It also works offline once saved.
 
-`docs/index.html` is the whole tool (one file, no dependencies). Open it in a browser, drop in a CSV, read the list. Try `examples/sample_beneficiaries_synthetic.csv`, a made-up table (no real people) with defects planted on purpose. Command line: `node cli.js data.csv --tidy tidied.csv`.
+`docs/index.html` is the whole tool (one file, no dependencies). Open it in a browser, drop in a spreadsheet, read the list. **New to this? Read [GUIDE.md](GUIDE.md)**, a plain-language guide for non-technical users. Try `examples/sample_beneficiaries_synthetic.csv`, a made-up table (no real people) with defects planted on purpose. Command line: `node cli.js data.csv --tidy tidied.csv`.
 
 ## What it checks
 
@@ -24,17 +24,18 @@ Blank cells are reported but deliberately not counted as "rows with a problem": 
 ## What it cannot do
 
 - It finds **inconsistency, not truth.** It cannot know a person's real age, only that 250 is not an age. Every flag is a hint for a person to judge. Typo suggestions can be wrong (two similar-looking places may both be real); short names are skipped to limit that.
-- CSV only (Excel: File, Save As, "CSV UTF-8"). It reads the file as text.
+- Excel `.xlsx` and CSV only (not old `.xls`, `.ods`, Google Sheets links). For a workbook, only the first visible sheet is read; merged cells keep their value in the top-left cell and formulas show the last value Excel saved. CSV text is detected as UTF-8, UTF-16 or Excel's Windows-1252 default.
 - Phone checks assume 10-digit Indian mobile numbers (landlines and numbers with two entries in one cell are flagged too); ignore them for other countries.
 - Rules key off column names in English (age, phone, email, dob, lat, lon). Columns named another way get the general checks only.
-- Large files (about 50 MB, 100,000+ rows) work but take a few seconds.
+- Large files work: checks run in a background worker so the page stays responsive (200,000 rows took about 2 seconds in my test). Up to about 50 MB; beyond 500,000 rows only the first 500,000 are checked, and the report says so.
 
 ## How it was tested
 
-`npm test` (Node 18+, no packages) runs 19 tests:
+`npm test` (Node 18+, no packages) runs 24 tests, and CI runs them on Node 18, 20 and 22:
 - a synthetic table with 15 planted defects: each must be found on the correct row, and nothing else may be flagged at high or medium severity;
 - a clean 400-row table of the kind that trips naive checkers (`Ward 1` vs `Ward 2`, `+91` phone numbers, two common similar-looking categories) must raise no high or medium flags;
 - CSV parsing edge cases (quotes, embedded line breaks, Windows line endings, BOM, semicolon and tab separators); empty and header-only files; 100,000 rows in a few seconds;
+- real `.xlsx` files written by openpyxl (an independent writer): Hindi and XML-special text, dates, booleans, leading-zero codes, a header on row 3 with reported row numbers still matching Excel, a hidden first sheet, and a clear error for non-xlsx input; Windows-1252 and UTF-16 text decoding; the 500,000-row cap;
 - the five real-data fixes below, each as a regression test;
 - the tidied copy: changes are logged, nothing outside the chosen options changes, and a tidied file re-checks clean without hiding real problems.
 
@@ -56,7 +57,7 @@ I then ran it on four real public files (none are redistributed here; run `node 
 4. It rated columns with over 20% blanks as errors and counted blanks as bad rows, so every file looked 79 to 100% bad. Blanks are now reported separately.
 5. It called repeated rows "high" in a table with no unique ID, where repeats can be genuine. That is now "medium" with a note.
 
-Honest limits: these four files were used to tune the checker, so they are not an independent test, and there is no ground truth for what is really wrong in them: I characterised the flagged phone values by their pattern, not by checking each against its source. More datasets, ideally spreadsheets from small organisations that agree to a check, are the next test. The two files that contain staff names and contact numbers were summarised by counts only.
+Honest limits: the `.xlsx` reader has been tested on files from openpyxl, not yet on a wide range of files saved by Excel, LibreOffice or Google Sheets, and the page has been tried in one browser (Chromium). Accessibility was checked by computing colour contrast (all text and controls at least WCAG AA in light and dark) and by designing for keyboard use and screen-reader announcements; it has not been tested with a real screen reader. Also, the four real files above were used to tune the checker, so they are not an independent test, and there is no ground truth for what is really wrong in them: I characterised the flagged phone values by their pattern, not by checking each against its source. More datasets, ideally spreadsheets from small organisations that agree to a check, are the next test. The two files that contain staff names and contact numbers were summarised by counts only.
 
 ## Build
 

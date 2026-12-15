@@ -1,0 +1,3 @@
+- [ ] `npm test` passes and `node build.js` was run (CI checks that `docs/index.html` is current)
+- [ ] New checks come with a test that also proves they do not flag a clean table
+- [ ] No data files with personal information are added
