@@ -12,7 +12,7 @@
 - Your own rules: plain-words checks (ranges, allowed values, unique, required, email, date, length, pattern, date order between columns), in English and Hindi, with Excel row numbers and clear messages for rules that cannot be used.
 
 ## 1.1.0
-- Hindi interface: page, every finding and fix, the copy-able summary, the downloaded problem list and change log, and a Hindi user guide. Language switch at the top right; `#hi` link; follows the browser language by default. Needs review by a fluent Hindi reader.
+- Hindi interface: page, every finding and fix, the copy-able summary, the downloaded problem list and change log, and a Hindi user guide. Language switch at the top right; `#hi` link; follows the browser language by default. The Hindi is AI-assisted and has not been reviewed by a native reader.
 - Engine messages now come from a catalog (`key` + parameters), so more languages can be added in one place.
 
 ## 1.0.0
