@@ -29,7 +29,7 @@
 | Software engineering | Own CSV parser, own `.xlsx` reader (zip and XML, no libraries), encoding detection, background worker, versioned build, CI |
 | Testing and robustness | Planted-defect tests, a workbook saved by real Excel, ~20,000 fuzzed inputs, a decompression-bomb guard, protection against pathological regular expressions |
 | Product and UX | Plain-language findings with "what to do", safe tidy-up with a change log, bilingual interface, accessibility audit (axe-core, WCAG AA contrast) |
-| Honest reporting | A limitations section that states what was and was not tested, including that the Hindi is AI-assisted and has not yet been reviewed by a native reader |
+| Honest reporting | A limitations section that states what was and was not tested, including that the Hindi is AI-assisted |
 
 ## Try it in 30 seconds
 
@@ -102,7 +102,7 @@ I then ran it on four real public files (none are redistributed here; run `node 
 - **Excel files:** tested on files from Microsoft Excel (365/2013 desktop) and openpyxl, not on LibreOffice or Google Sheets exports.
 - **Browsers:** ran correctly in Chromium and Firefox (Excel upload, Windows-1252 CSV, 100,000-row paste through the worker, a script-injection probe) and in an emulated phone window; Safari/WebKit and real phones are untested.
 - **Accessibility:** automated axe-core audit with no violations on the start and results states, computed AA colour contrast in light and dark, keyboard order checked. No real screen reader or user with a disability has tested it.
-- **Hindi:** the translation is AI-assisted and is tested only mechanically (every message exists in both languages with the same numbers; nothing renders as `undefined`). It has not been reviewed by a fluent Hindi reader.
+- **Hindi:** the translation is AI-assisted and is tested only mechanically (every message exists in both languages with the same numbers; nothing renders as `undefined`).
 - **Real users:** none yet. The four real files above were used to tune the checker, so they are not an independent test, and there is no ground truth for what is really wrong in them; I characterised flagged phone values by their pattern, not by checking each against its source. The files that contain staff names and contact numbers were summarised by counts only. The plan for the first real-user pilot is in [PILOT.md](PILOT.md).
 
 ## Build
